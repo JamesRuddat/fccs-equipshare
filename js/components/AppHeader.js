@@ -1,14 +1,24 @@
-// /js/components/AppHeader.js - Smooth Role-Aware Navigation Header Shell
+// /js/components/AppHeader.js - Smooth Role-Aware Navigation Header Shell (Pure CSS)
 import { AppState } from '/js/state.js';
 import { ROLES, PERMISSIONS, hasPermission } from '/js/roles.js';
 
-// Global partial cache with promise memoization
-const PartialCache = {
-    cart: null,
-    requisition: null,
-    auth: null,
-    fetchPromise: null
-};
+const PARTIALS_STORAGE_KEY = 'Equipshare_partials_v3';
+
+const PartialCache = (() => {
+    try {
+        const cached = sessionStorage.getItem(PARTIALS_STORAGE_KEY);
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            return {
+                cart: parsed.cart || null,
+                requisition: parsed.requisition || null,
+                auth: parsed.auth || null,
+                fetchPromise: null
+            };
+        }
+    } catch { /* ignore storage errors */ }
+    return { cart: null, requisition: null, auth: null, fetchPromise: null };
+})();
 
 class AppHeader extends HTMLElement {
     constructor() {
@@ -17,25 +27,39 @@ class AppHeader extends HTMLElement {
     }
 
     connectedCallback() {
-        if (!this.classList.contains('block')) {
-            this.classList.add('block', 'min-h-[64px]');
-        }
-
-        // Render structural shell immediately without waiting for fetch
         this.renderShell();
         this.setupAuthAndNavListeners();
 
-        // Listen for user state changes
         if (!this._hasStateListener) {
             window.addEventListener('user-state-changed', () => this.updateUserNavState());
+            window.addEventListener('cart-updated', () => this.syncBadges());
+            window.addEventListener('requisition-updated', () => this.syncBadges());
             this._hasStateListener = true;
         }
 
-        // Non-blocking fetch for modals and drawers
+        this.updateUserNavState();
         this.loadPartials();
     }
 
+    getCartCount() {
+        return (AppState.cart || []).reduce((sum, item) => sum + (parseInt(item.quantity, 10) || 1), 0);
+    }
+
+    getRequisitionCount() {
+        return (AppState.requisition || []).reduce((sum, item) => sum + (parseInt(item.quantity, 10) || 1), 0);
+    }
+
+    syncBadges() {
+        const cartBadge = this.querySelector('#cart-badge');
+        const reqBadge = this.querySelector('#requisition-badge');
+        if (cartBadge) cartBadge.textContent = this.getCartCount();
+        if (reqBadge) reqBadge.textContent = this.getRequisitionCount();
+    }
+
     async fetchPartials() {
+        if (PartialCache.cart !== null && PartialCache.requisition !== null && PartialCache.auth !== null) {
+            return PartialCache;
+        }
         if (PartialCache.fetchPromise) return PartialCache.fetchPromise;
 
         const fetchPartial = async (path) => {
@@ -50,13 +74,22 @@ class AppHeader extends HTMLElement {
         };
 
         PartialCache.fetchPromise = Promise.all([
-            PartialCache.cart ? Promise.resolve(PartialCache.cart) : fetchPartial('/partials/cart-drawer.html'),
-            PartialCache.requisition ? Promise.resolve(PartialCache.requisition) : fetchPartial('/partials/requisition-drawer.html'),
-            PartialCache.auth ? Promise.resolve(PartialCache.auth) : fetchPartial('/partials/auth-modal.html')
+            fetchPartial('/partials/cart-drawer.html'),
+            fetchPartial('/partials/requisition-drawer.html'),
+            fetchPartial('/partials/auth-modal.html')
         ]).then(([cartHtml, requisitionHtml, authHtml]) => {
             PartialCache.cart = cartHtml;
             PartialCache.requisition = requisitionHtml;
             PartialCache.auth = authHtml;
+
+            try {
+                sessionStorage.setItem(PARTIALS_STORAGE_KEY, JSON.stringify({
+                    cart: cartHtml,
+                    requisition: requisitionHtml,
+                    auth: authHtml
+                }));
+            } catch { /* ignore quota errors */ }
+
             return PartialCache;
         });
 
@@ -65,19 +98,64 @@ class AppHeader extends HTMLElement {
 
     async loadPartials() {
         const partials = await this.fetchPartials();
-        
+
         let container = this.querySelector('#partials-container');
         if (!container) {
             container = document.createElement('div');
             container.id = 'partials-container';
             this.appendChild(container);
         }
-        
+
         container.innerHTML = (partials.cart || '') + (partials.requisition || '') + (partials.auth || '');
         this.setupAuthAndNavListeners();
+        this.syncBadges();
+        this.startGuestSignupPromptTimer();
+    }
 
-        window.dispatchEvent(new CustomEvent('requisition-updated'));
-        window.dispatchEvent(new CustomEvent('cart-updated'));
+    getDesktopDynamicLinksHtml(user, canCheckOut, canManageSupply) {
+        return `
+            ${canCheckOut ? `
+                <a href="/pages/return.html" class="site-nav__link">
+                    <i class="fa-solid fa-rotate-left"></i>Check-In
+                </a>
+            ` : ''}
+            ${canManageSupply ? `
+                <a href="/pages/supply.html" class="site-nav__link">
+                    <i class="fa-solid fa-list-check"></i>Supply
+                </a>
+                <a href="/pages/members.html" class="site-nav__link">
+                    <i class="fa-solid fa-users"></i>Members
+                </a>
+            ` : ''}
+            ${user ? `
+                <a href="/pages/profile.html" class="site-nav__link">
+                    <i class="fa-solid fa-user"></i>Profile
+                </a>
+            ` : ''}
+        `;
+    }
+
+    getMobileDynamicLinksHtml(user, canCheckOut, canManageSupply) {
+        return `
+            ${canCheckOut ? `
+                <a href="/pages/return.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-rotate-left"></i> Check-In
+                </a>
+            ` : ''}
+            ${canManageSupply ? `
+                <a href="/pages/supply.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-list-check"></i> Supply
+                </a>
+                <a href="/pages/members.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-users"></i> Members
+                </a>
+            ` : ''}
+            ${user ? `
+                <a href="/pages/profile.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-user"></i> My Profile &amp; Gear
+                </a>
+            ` : ''}
+        `;
     }
 
     renderShell() {
@@ -87,105 +165,84 @@ class AppHeader extends HTMLElement {
         const canManageSupply = hasPermission(userRole, PERMISSIONS.MANAGE_SUPPLY);
         const canCheckOut = hasPermission(userRole, PERMISSIONS.CHECK_OUT_ITEMS);
 
-        const headerNavHtml = `
-            <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md no-print min-h-[64px]">
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div class="flex items-center justify-between h-16">
-                        <a href="/pages/catalog.html" class="flex items-center space-x-3 cursor-pointer">
-                            <img src="/assets/FCCS BW.png" alt="Logo" width="50" height="50" class="w-[50px] h-[50px]">
+        const cartCount = this.getCartCount();
+        const reqCount = this.getRequisitionCount();
+
+        this.innerHTML = `
+            <header class="site-header no-print">
+                <div class="site-header__inner">
+                    <div class="site-header__bar">
+                        <a href="/pages/catalog.html" class="site-brand">
+                            <img src="/assets/WI055 White Emblem.png" alt="Logo" class="site-brand__logo">
                             <div>
-                                <span class="font-extrabold text-lg tracking-tight">EQUIP<span class="text-brand-500">SHARE</span></span>
-                                <span class="block text-[11px] text-slate-400 font-medium">Unit Supply & Logistics</span>
+                                <span class="site-brand__title">EQUIP<span>SHARE</span></span>
+                                <span class="site-brand__subtitle">Supply &amp; Logistics</span>
                             </div>
                         </a>
 
-                        <nav class="hidden md:flex space-x-1">
-                            <a href="/pages/catalog.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 hover:bg-slate-800 text-slate-300">
+                        <nav class="site-nav" aria-label="Primary navigation">
+                            <a href="/pages/catalog.html" class="site-nav__link">
                                 <i class="fa-solid fa-store"></i>Catalog
                             </a>
 
-                            <a href="/pages/vendors.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 hover:bg-slate-800 text-slate-300">
+                            <a href="/pages/vendors.html" class="site-nav__link">
                                 <i class="fa-solid fa-tags"></i>Vendors
                             </a>
-                            
-                            <div id="nav-checkout-links" class="flex items-center space-x-1">
-                                ${canCheckOut ? `
-                                    <a href="/pages/return.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:bg-slate-800 text-slate-300 flex items-center gap-2">
-                                        <i class="fa-solid fa-rotate-left"></i>Check-In
-                                    </a>
-                                ` : ''}
-                            </div>
 
-                            <div id="nav-supply-links" class="flex items-center space-x-1">
-                                ${canManageSupply ? `
-                                    <a href="/pages/supply.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:bg-slate-800 text-slate-300 flex items-center gap-2">
-                                        <i class="fa-solid fa-list-check"></i>Supply
-                                    </a>
-                                    <a href="/pages/members.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:bg-slate-800 text-slate-300 flex items-center gap-2">
-                                        <i class="fa-solid fa-users"></i>Members
-                                    </a>
-                                ` : ''}
+                            <div id="nav-dynamic-links" class="site-nav__group">
+                                ${this.getDesktopDynamicLinksHtml(user, canCheckOut, canManageSupply)}
                             </div>
                         </nav>
 
-                        <div class="flex items-center space-x-3">
+                        <div class="site-actions">
                             <div id="requisition-btn-wrapper">
                                 ${canCheckOut ? `
-                                    <button id="btn-requisition-toggle" class="relative p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition" title="Booster Requisition List">
-                                        <i class="fa-solid fa-truck-ramp-box text-xl text-amber-400"></i>
-                                        <span id="requisition-badge" class="absolute -top-1 -right-1 bg-amber-500 text-slate-950 font-extrabold text-[11px] rounded-full h-5 w-5 flex items-center justify-center">0</span>
+                                    <button id="btn-requisition-toggle" class="header-icon-btn" title="Booster Requisition List">
+                                        <i class="fa-solid fa-truck-ramp-box header-icon-btn__icon--amber"></i>
+                                        <span id="requisition-badge" class="header-badge header-badge--amber">${reqCount}</span>
                                     </button>
-                                ` : ''}    
+                                ` : ''}
                             </div>
-                        
-                            <button id="btn-cart-toggle" class="relative p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition">
-                                <i class="fa-solid fa-basket-shopping text-xl"></i>
-                                <span id="cart-badge" class="absolute -top-1 -right-1 bg-brand-500 text-slate-950 font-extrabold text-[11px] rounded-full h-5 w-5 flex items-center justify-center">0</span>
+
+                            <button id="btn-cart-toggle" class="header-icon-btn" title="Supply Cart">
+                                <i class="fa-solid fa-basket-shopping"></i>
+                                <span id="cart-badge" class="header-badge header-badge--brand">${cartCount}</span>
                             </button>
 
-                            <div id="user-nav-container" class="border-l border-slate-700 pl-3 min-w-[80px]">
+                            <div id="user-nav-container" class="header-user-slot">
                                 ${this.getUserNavContent(user)}
                             </div>
 
-                            <button id="btn-toggle-mobile-menu" class="md:hidden p-2 text-slate-300 hover:text-white focus:outline-none">
-                                <i class="fa-solid fa-bars text-xl"></i>
-                            </button>
+                            <label for="mobile-menu-check" id="btn-toggle-mobile-menu" class="menuButton" aria-label="Toggle Menu">
+                                <input id="mobile-menu-check" type="checkbox">
+                                <span class="top"></span>
+                                <span class="mid"></span>
+                                <span class="bot"></span>
+                            </label>
                         </div>
                     </div>
                 </div>
 
-                <div id="mobile-menu" class="hidden md:hidden bg-slate-800 px-4 pt-2 pb-4 space-y-1 border-t border-slate-700 text-xs font-semibold">
-                    <a href="/pages/catalog.html" class="block px-3 py-2 rounded-md text-white hover:bg-slate-700">
-                        <i class="fa-solid fa-store w-6"></i> Catalog
+                <div id="mobile-menu" class="mobile-drawer is-hidden">
+                    <a href="/pages/catalog.html" class="mobile-drawer__link">
+                        <i class="fa-solid fa-store"></i> Catalog
                     </a>
-                    <a href="/pages/vendors.html" class="block px-3 py-2 rounded-md text-slate-300 hover:bg-slate-700">
-                        <i class="fa-solid fa-tags w-6"></i> Vendors
+                    <a href="/pages/vendors.html" class="mobile-drawer__link">
+                        <i class="fa-solid fa-tags"></i> Vendors
                     </a>
-                    ${canCheckOut ? `
-                        <a href="/pages/return.html" class="block px-3 py-2 rounded-md text-slate-300 hover:bg-slate-700">
-                            <i class="fa-solid fa-rotate-left w-6"></i>Check-In
-                        </a>
-                    ` : ''}
-                    ${canManageSupply ? `
-                        <a href="/pages/supply.html" class="block px-3 py-2 rounded-md text-slate-300 hover:bg-slate-700">
-                            <i class="fa-solid fa-list-check w-6"></i>Supply
-                        </a>
-                        <a href="/pages/members.html" class="block px-3 py-2 rounded-md text-slate-300 hover:bg-slate-700">
-                            <i class="fa-solid fa-users w-6"></i>Members
-                        </a>
-                    ` : ''}
+                    <div id="mobile-role-links" class="mobile-drawer__group">
+                        ${this.getMobileDynamicLinksHtml(user, canCheckOut, canManageSupply)}
+                    </div>
                 </div>
             </header>
             <div id="partials-container"></div>
         `;
-
-        this.innerHTML = headerNavHtml;
     }
 
     updateUserNavState() {
         const user = AppState.currentUser;
         const userNavContainer = this.querySelector('#user-nav-container');
-        
+
         if (userNavContainer) {
             userNavContainer.innerHTML = this.getUserNavContent(user);
         }
@@ -194,25 +251,24 @@ class AppHeader extends HTMLElement {
         const canManageSupply = hasPermission(userRole, PERMISSIONS.MANAGE_SUPPLY);
         const canCheckOut = hasPermission(userRole, PERMISSIONS.CHECK_OUT_ITEMS);
 
-        const checkoutNav = this.querySelector('#nav-checkout-links');
-        if (checkoutNav) {
-            checkoutNav.innerHTML = canCheckOut ? `
-                <a href="/pages/return.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:bg-slate-800 text-slate-300 flex items-center gap-2">
-                    <i class="fa-solid fa-rotate-left"></i>Check-In
-                </a>
+        const dynamicNav = this.querySelector('#nav-dynamic-links');
+        if (dynamicNav) {
+            dynamicNav.innerHTML = this.getDesktopDynamicLinksHtml(user, canCheckOut, canManageSupply);
+        }
+
+        const reqWrapper = this.querySelector('#requisition-btn-wrapper');
+        if (reqWrapper) {
+            reqWrapper.innerHTML = canCheckOut ? `
+                <button id="btn-requisition-toggle" class="header-icon-btn" title="Booster Requisition List">
+                    <i class="fa-solid fa-truck-ramp-box header-icon-btn__icon--amber"></i>
+                    <span id="requisition-badge" class="header-badge header-badge--amber">${this.getRequisitionCount()}</span>
+                </button>
             ` : '';
         }
 
-        const supplyNav = this.querySelector('#nav-supply-links');
-        if (supplyNav) {
-            supplyNav.innerHTML = canManageSupply ? `
-                <a href="/pages/supply.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:bg-slate-800 text-slate-300 flex items-center gap-2">
-                    <i class="fa-solid fa-list-check"></i>Supply
-                </a>
-                <a href="/pages/members.html" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:bg-slate-800 text-slate-300 flex items-center gap-2">
-                    <i class="fa-solid fa-users"></i>Members
-                </a>
-            ` : '';
+        const mobileRoleLinks = this.querySelector('#mobile-role-links');
+        if (mobileRoleLinks) {
+            mobileRoleLinks.innerHTML = this.getMobileDynamicLinksHtml(user, canCheckOut, canManageSupply);
         }
 
         this.setupAuthAndNavListeners();
@@ -220,44 +276,44 @@ class AppHeader extends HTMLElement {
 
     getUserNavContent(user) {
         return user ? `
-            <div class="flex items-center gap-2">
-                <div class="text-right hidden sm:block">
-                    <span class="block text-xs font-extrabold text-white leading-tight">${user.fullName || 'Member'}</span>
-                    <span class="block text-[10px] font-bold text-brand-400 capitalize">${(user.role || ROLES.MEMBER).replace(/_/g, ' ')}</span>
-                </div>
-                <button id="btn-user-logout" title="Sign Out" class="bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white p-2 rounded-lg text-xs font-bold transition flex items-center gap-1">
+            <div class="header-user">
+                <a href="/pages/profile.html" class="header-user__info" title="View Profile & Issued Gear">
+                    <span class="header-user__name">${user.fullName || 'Member'}</span>
+                    <span class="header-user__role">${(user.role || ROLES.MEMBER).replace(/_/g, ' ')}</span>
+                </a>
+                <button id="btn-user-logout" title="Sign Out" class="header-logout-btn">
                     <i class="fa-solid fa-right-from-bracket"></i>
                 </button>
             </div>
         ` : `
-            <button id="btn-open-auth-modal" class="bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1.5">
+            <button id="btn-open-auth-modal" class="btn btn--primary">
                 <i class="fa-solid fa-right-to-bracket"></i> Sign In
             </button>
         `;
     }
 
     setupAuthAndNavListeners() {
-        const mobileBtn = this.querySelector('#btn-toggle-mobile-menu');
-        if (mobileBtn) {
-            mobileBtn.onclick = () => {
-                this.querySelector('#mobile-menu')?.classList.toggle('hidden');
+        const mobileCheck = this.querySelector('#mobile-menu-check');
+        if (mobileCheck) {
+            mobileCheck.onchange = () => {
+                this.querySelector('#mobile-menu')?.classList.toggle('is-hidden', !mobileCheck.checked);
             };
         }
 
         const authModal = this.querySelector('#auth-modal');
         const btnOpenAuth = this.querySelector('#btn-open-auth-modal');
         if (btnOpenAuth) {
-            btnOpenAuth.onclick = () => authModal?.classList.remove('hidden');
+            btnOpenAuth.onclick = () => authModal?.classList.remove('hidden', 'is-hidden');
         }
 
         const btnCloseAuth = this.querySelector('#btn-close-auth-modal');
         if (btnCloseAuth) {
-            btnCloseAuth.onclick = () => authModal?.classList.add('hidden');
+            btnCloseAuth.onclick = () => authModal?.classList.add('is-hidden');
         }
 
         if (authModal) {
             authModal.onclick = (e) => {
-                if (e.target === authModal) authModal.classList.add('hidden');
+                if (e.target === authModal) authModal.classList.add('is-hidden');
             };
         }
 
@@ -275,34 +331,22 @@ class AppHeader extends HTMLElement {
         const updateEmailForm = this.querySelector('#update-email-form');
 
         const showForm = (activeForm, title) => {
-            [loginForm, regForm, resetForm, updateEmailForm].forEach(f => f?.classList.add('hidden'));
-            activeForm?.classList.remove('hidden');
+            [loginForm, regForm, resetForm, updateEmailForm].forEach(f => f?.classList.add('is-hidden'));
+            activeForm?.classList.remove('hidden', 'is-hidden');
             if (titleEl) titleEl.textContent = title;
         };
 
-        this.querySelector('#btn-goto-register')?.addEventListener('click', () => {
-            showForm(regForm, 'Create an Account');
-        });
+        const bindClick = (selector, handler) => {
+            const el = this.querySelector(selector);
+            if (el) el.onclick = handler;
+        };
 
-        this.querySelector('#btn-goto-login-from-reg')?.addEventListener('click', () => {
-            showForm(loginForm, 'Sign In to EquipShare');
-        });
-
-        this.querySelector('#btn-goto-reset')?.addEventListener('click', () => {
-            showForm(resetForm, 'Reset Password');
-        });
-
-        this.querySelector('#btn-goto-login-from-reset')?.addEventListener('click', () => {
-            showForm(loginForm, 'Sign In to EquipShare');
-        });
-
-        this.querySelector('#btn-goto-update-email')?.addEventListener('click', () => {
-            showForm(updateEmailForm, 'Correction: Update Email');
-        });
-
-        this.querySelector('#btn-goto-login-from-update')?.addEventListener('click', () => {
-            showForm(loginForm, 'Sign In to EquipShare');
-        });
+        bindClick('#btn-goto-register', () => showForm(regForm, 'Create an Account'));
+        bindClick('#btn-goto-login-from-reg', () => showForm(loginForm, 'Sign In to EquipShare'));
+        bindClick('#btn-goto-reset', () => showForm(resetForm, 'Reset Password'));
+        bindClick('#btn-goto-login-from-reset', () => showForm(loginForm, 'Sign In to EquipShare'));
+        bindClick('#btn-goto-update-email', () => showForm(updateEmailForm, 'Correction: Update Email'));
+        bindClick('#btn-goto-login-from-update', () => showForm(loginForm, 'Sign In to EquipShare'));
 
         if (loginForm) {
             loginForm.onsubmit = (e) => {
@@ -331,6 +375,41 @@ class AppHeader extends HTMLElement {
                 if (window.handleUpdateEmail) window.handleUpdateEmail(e);
             };
         }
+    }
+
+    startGuestSignupPromptTimer(delayMs = 25000) {
+        const PROMPT_KEY = 'equipshare_guest_prompt_shown';
+
+        // Never nag if already signed in, already prompted this session, or on the training page
+        if (AppState.currentUser) return;
+        if (sessionStorage.getItem(PROMPT_KEY) === 'true') return;
+        if (window.location.pathname.includes('training.html')) return;
+
+        clearTimeout(this._guestPromptTimer);
+        this._guestPromptTimer = setTimeout(() => {
+            // Re-check auth state after the delay (Firebase auth may have resolved)
+            if (AppState.currentUser) return;
+            if (sessionStorage.getItem(PROMPT_KEY) === 'true') return;
+
+            const authModal = this.querySelector('#auth-modal');
+            if (!authModal || !authModal.classList.contains('is-hidden')) return;
+
+            // Mark as shown for this session
+            sessionStorage.setItem(PROMPT_KEY, 'true');
+
+            // Switch directly to the Create Account form inside the auth modal
+            const titleEl = this.querySelector('#auth-modal-title');
+            const loginForm = this.querySelector('#login-form');
+            const regForm = this.querySelector('#register-form');
+            const resetForm = this.querySelector('#reset-password-form');
+            const updateEmailForm = this.querySelector('#update-email-form');
+
+            [loginForm, resetForm, updateEmailForm].forEach(f => f?.classList.add('is-hidden'));
+            regForm?.classList.remove('hidden', 'is-hidden');
+            if (titleEl) titleEl.textContent = 'Create an Account';
+
+            authModal.classList.remove('hidden', 'is-hidden');
+        }, delayMs);
     }
 }
 

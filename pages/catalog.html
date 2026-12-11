@@ -1,49 +1,72 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EquipShare | Shop</title>
-    <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
-    <script>window.process = { env: { NODE_ENV: 'production' } };</script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        barcode: ['"Libre Barcode 39 Text"', 'cursive'],
-                    },
-                    colors: {
-                        brand: {
-                            50: '#f4f6f0',
-                            100: '#e3e8d9',
-                            500: '#65a30d', // Tactical Lime
-                            600: '#4d7c0f', // Ranger Green Primary
-                            700: '#3f6212', // Dark Olive
-                            900: '#1a2e05'  // deep army green
-                        }
-                    }
-                }
-            }
+    <!-- Primary SEO -->
+    <title>EquipShare | Supply Catalog</title>
+    <meta name="description" content="Browse available uniforms, gear, and field equipment at loan for members of the Fox Cities Composite Squadron (WI-055).">
+    <meta name="keywords" content="Civil Air Patrol, Uniforms, Fox Cities Composite Squadron, WI-055, Appleton WI, EquipShare, Cadet Gear, ABU, OCP, Blues Uniform Checklist">
+    <meta name="author" content="Fox Cities Composite Squadron (WI-055)">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://fccs-equipshare.netlify.app/pages/catalog.html">
+    <meta name="theme-color" content="#0f172a">
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="EquipShare — WI-055 Supply Catalog">
+    <meta property="og:title" content="EquipShare | WI-055 Squadron Supply Catalog">
+    <meta property="og:description" content="Free loan uniforms, gear, and uniform readiness checklists for Fox Cities Composite Squadron (WI-055) members.">
+    <meta property="og:url" content="https://fccs-equipshare.netlify.app/pages/catalog.html">
+    <meta property="og:image" content="https://fccs-equipshare.netlify.app/assets/assets/WI055 White Emblem.png">
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="EquipShare | WI-055 Squadron Supply Catalog">
+    <meta name="twitter:description" content="Free loan uniforms, flight gear, and CAP uniform readiness checklists for Fox Cities Composite Squadron (WI-055) members.">
+    <meta name="twitter:image" content="https://fccs-equipshare.netlify.app/assets/WI055 White Emblem.png">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "EquipShare",
+    "url": "https://fccs-equipshare.netlify.app/",
+    "applicationCategory": "LogisticsApplication",
+    "operatingSystem": "Web",
+    "description": "Squadron supply, uniform inventory, and cadet equipment loan management system for the Fox Cities Composite Squadron (WI-055).",
+    "provider": {
+        "@type": "Organization",
+        "name": "Fox Cities Composite Squadron (WI-055)",
+        "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Appleton",
+        "addressRegion": "WI",
+        "addressCountry": "US"
         }
+    }
+    }
     </script>
+    <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
+
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/pages.css">
 
     <script type="module" src="/js/components.js"></script>
 </head>
 
-<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-brand-500 selection:text-white">
+<body>
 
-<app-header class="block min-h-[64px]"></app-header>
+    <app-header></app-header>
 
     <!-- Hidden static form for Netlify build-time parser -->
     <form name="booster-requisition" netlify netlify-honeypot="bot-field" hidden>
@@ -52,99 +75,86 @@
         <textarea name="notes"></textarea>
     </form>
 
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
-        <!-- STATS & FINANCIAL DASHBOARD -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6 no-print">
-            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-                <div class="text-[11px] text-slate-500 font-medium flex justify-between items-center">
-                    <span>Total Supply Value</span>
-                    <i class="fa-solid fa-sack-dollar text-slate-400 text-xs"></i>
-                </div>
-                <div id="stat-total-value" class="text-xl font-extrabold text-slate-900 mt-1">$0.00</div>
-                <div class="text-[10px] text-slate-400 mt-0.5"><span id="stat-total-items">0</span> total slots</div>
-            </div>
-            <div
-                class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-brand-500 flex flex-col justify-between">
-                <div class="text-[11px] text-slate-500 font-medium flex justify-between items-center">
-                    <span>Value Saved by Members</span>
-                    <i class="fa-solid fa-vault text-brand-500 text-xs"></i>
-                </div>
-                <div id="stat-out-value" class="text-xl font-extrabold text-brand-600 mt-1">$0.00</div>
-                <div class="text-[10px] text-slate-400 mt-0.5"><span id="stat-out-items">0</span> items borrowed</div>
-            </div>
-            <div
-                class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm border-l-4 border-l-amber-500 flex flex-col justify-between">
-                <div class="text-[11px] text-slate-500 font-medium flex justify-between items-center">
-                    <span>Value In Supply</span>
-                    <i class="fa-solid fa-hand-holding-dollar text-amber-500 text-xs"></i>
-                </div>
-                <div id="stat-in-value" class="text-xl font-extrabold text-amber-600 mt-1">$0.00</div>
-                <div class="text-[10px] text-slate-400 mt-0.5"><span id="stat-in-items">0</span> available listings
-                </div>
-            </div>
-        </div>
+    <main class="page-container">
 
-        <!-- MEMBER SHOPPING CATALOG -->
-        <section id="view-shop" class="space-y-4">
-            <div
-                class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-5 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-2 border border-slate-700">
-                <div>
-                    <h1 class="text-3xl sm:text-3xl font-extrabold tracking-tight">Browse Catalog</h1>
-                    <p class="text-slate-300 text-xs sm:text-sm mt-1 max-w-xl">
-                        Add supply items to your Cart. If an item is out of supply, members can click the
-                        <strong>Vanguard link</strong> to purchase directly, or a member of staff can request a
-                        <strong>Booster Club
-                            order</strong>.
-                    </p>
-                </div>
-                <div
-                    class="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-xs text-slate-300 flex items-center gap-2">
-                    <div class="text-brand-500 text-3xl"><i class="fa-solid fa-boxes-packing"></i></div>
-                    <div>
-                        <strong class="text-white block">Out-of-Stock Workflows:</strong>
-                        • Direct Purchase via Vanguard Store<br>
-                        • Staff Request Order to Booster Club
-                    </div>
-                </div>
+        <!-- HERO BANNER -->
+        <section class="hero-banner" style="--hero-bg: url('/assets/Drill.jpg');">
+            <div>
+                <h1 class="hero-banner__title">Catalog</h1>
+                <p class="hero-banner__subtitle">
+                    Request available uniform items at <strong>$0.00</strong> while on loan. Out-of-stock items link directly to <strong>Vanguard</strong>.
+                </p>
             </div>
 
-            <!-- Toolbar & Search -->
-            <div
-                class="bg-white rounded-xl shadow-sm p-1.5 border border-slate-200 flex flex-col md:flex-row gap-1.5 justify-between items-center">
-                <div class="relative w-full md:w-80">
-                    <i
-                        class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                    <input type="text" id="shop-search" placeholder="Search title, badge, item..."
-                        class="w-full pl-8 pr-3 py-1 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500 text-[11px] transition">
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-                    <select id="shop-category"
-                        class="bg-slate-50 border border-slate-300 text-slate-700 text-[11px] rounded-lg px-2 py-1 font-medium focus:outline-none focus:ring-1 focus:ring-brand-500">
-                        <option value="ALL">All Categories</option>
-                        <option value="Insignia">Insignia & Grade</option>
-                        <option value="Patches">Patches & Badges</option>
-                        <option value="Ribbons">Ribbons</option>
-                        <option value="OCP">OCPs</option>
-                        <option value="ABU">ABUs</option>
-                        <option value="Blues">Blues Uniforms</option>
-                        <option value="Mess Dress">Dress Uniforms</option>
-                        <option value="Outerwear">Outerwear & Coats</option>
-                        <option value="Footwear">Footwear & Boots</option>
-                        <option value="Accessories">Accessories & Gear</option>
-                    </select>
-
-                    <select id="shop-status-filter"
-                        class="bg-slate-50 border border-slate-300 text-slate-700 text-[11px] rounded-lg px-2 py-1 font-medium focus:outline-none focus:ring-1 focus:ring-brand-500">
-                        <option value="ALL">Show All Items</option>
-                        <option value="IN">Show Available (In Supply)</option>
-                        <option value="OUT">Show Out of Supply / Vanguard</option>
-                    </select>
-                </div>
+            <!-- Subtle Result Counter Pill -->
+            <div class="hero-counter">
+                <div id="catalog-result-count" class="hero-counter__value">--</div>
+                <div class="hero-counter__label">Items Shown</div>
             </div>
-
-            <div id="shop-items-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
         </section>
+
+        <!-- SEARCH & FILTER BAR -->
+        <section aria-label="Catalog filters" class="card filter-bar">
+            <!-- Search Input -->
+            <div class="search-field">
+                <i class="fa-solid fa-magnifying-glass search-field__icon"></i>
+                <input type="text" id="shop-search" placeholder="Search by item or uniform (e.g. OCP pants)..."
+                    class="form-input search-field__input">
+            </div>
+
+            <!-- Dropdowns & Status Filter -->
+            <div class="filter-bar__controls">
+                <select id="shop-category" class="form-select filter-select">
+                    <option value="ALL">All Categories</option>
+                </select>
+
+                <select id="shop-size-filter" class="form-select filter-select">
+                    <option value="ALL">All Sizes</option>
+                </select>
+
+                <select id="shop-status-filter" class="form-select filter-select">
+                    <option value="IN">In Supply Only</option>
+                    <option value="ALL">All Items</option>
+                    <option value="OUT">Out / Vanguard</option>
+                </select>
+
+                <button type="button" id="btn-reset-filters" class="btn btn--neu is-hidden">
+                    <i class="fa-solid fa-xmark"></i> Clear
+                </button>
+            </div>
+        </section>
+
+        <!-- PRODUCT GRID -->
+        <section aria-label="Catalog items">
+            <div id="shop-items-grid" class="catalog-grid">
+                <!-- Exact-Geometry Neumorphic Skeleton Cards -->
+                <div class="card skeleton-card">
+                    <div class="skeleton-box skeleton-box--media"></div>
+                    <div class="skeleton-box skeleton-box--title"></div>
+                    <div class="skeleton-box skeleton-box--price"></div>
+                    <div class="skeleton-box skeleton-box--btn"></div>
+                </div>
+                <div class="card skeleton-card skeleton-card--sm">
+                    <div class="skeleton-box skeleton-box--media"></div>
+                    <div class="skeleton-box skeleton-box--title"></div>
+                    <div class="skeleton-box skeleton-box--price"></div>
+                    <div class="skeleton-box skeleton-box--btn"></div>
+                </div>
+                <div class="card skeleton-card skeleton-card--md">
+                    <div class="skeleton-box skeleton-box--media"></div>
+                    <div class="skeleton-box skeleton-box--title"></div>
+                    <div class="skeleton-box skeleton-box--price"></div>
+                    <div class="skeleton-box skeleton-box--btn"></div>
+                </div>
+                <div class="card skeleton-card skeleton-card--lg">
+                    <div class="skeleton-box skeleton-box--media"></div>
+                    <div class="skeleton-box skeleton-box--title"></div>
+                    <div class="skeleton-box skeleton-box--price"></div>
+                    <div class="skeleton-box skeleton-box--btn"></div>
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <app-footer></app-footer>

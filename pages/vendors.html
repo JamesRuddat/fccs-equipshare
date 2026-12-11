@@ -1,224 +1,209 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EquipShare | Recommended Equipment Vendors</title>
+    <title>EquipShare | Recommended Vendors</title>
+    <meta name="description" content="Uniform suppliers, Vanguard links, and surplus gear resources for Fox Cities Composite Squadron (WI-055) members.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://fccs-equipshare.netlify.app/pages/vendors.html">
+    <meta name="theme-color" content="#0f172a">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="EquipShare — WI-055 Supply Catalog">
+    <meta property="og:title" content="Recommended Vendors | EquipShare">
+    <meta property="og:description" content="Uniform suppliers and Vanguard links for WI-055 members.">
+    <meta property="og:url" content="https://fccs-equipshare.netlify.app/pages/vendors.html">
+    <meta property="og:image" content="https://fccs-equipshare.netlify.app/assets/WI055 White Emblem.png">
     <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
 
-    <script>window.process = { env: { NODE_ENV: 'production' } };</script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        barcode: ['"Libre Barcode 39 Text"', 'cursive'],
-                    },
-                    colors: {
-                        brand: {
-                            50: '#f4f6f0',
-                            100: '#e3e8d9',
-                            500: '#65a30d',
-                            600: '#4d7c0f',
-                            700: '#3f6212',
-                            900: '#1a2e05'
-                        }
-                    }
-                }
-            }
-        }
-    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/pages.css">
 
     <script type="module" src="/js/components.js"></script>
 </head>
 
-<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-brand-500 selection:text-white">
+<body>
 
-<app-header class="block min-h-[64px]"></app-header>
+    <app-header></app-header>
 
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <main class="page-container">
+        <!-- Header Banner & Regulatory Notices -->
 
-        <!-- Header Banner & Regulatory Notice -->
-        <div class="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-xl space-y-4">
-            <div class="max-w-3xl space-y-2">
-                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Recommended Equipment Vendors</h1>
-                <p class="text-slate-300 text-xs sm:text-sm leading-relaxed">
-                    Check these external suppliers for Air Force-style uniforms, ABUs, OCPs, boots, and tactical accessories at potentially lower costs.
+        <section class="hero-banner" style="--hero-bg: url('/assets/Airplane.jpg');">
+            <div>
+                <h1 class="hero-banner__title">Vendors</h1>
+                <p class="hero-banner__subtitle">
+                    Reference directory of third-party suppliers for Air Force-style uniforms, ABUs, OCPs, boots, and accessories.
                 </p>
             </div>
 
-            <!-- Compliance Warning Box -->
-            <div class="bg-slate-800/80 border border-slate-700 p-4 rounded-xl text-xs text-slate-300 space-y-1">
-                <p class="font-bold text-amber-400 uppercase tracking-wider">Uniform Compliance Notice</p>
-                <p>
-                    Members are strictly responsible for ensuring that all clothing, insignia, and equipment purchased from third-party or surplus vendors fully comply with <strong class="text-white">CAPR 39-1 (CAP Uniform Regulation)</strong> prior to wear during official Civil Air Patrol activities.
-                </p>
+            <!-- Regulatory & Non-Association Notices -->
+            <div class="product-notices-grid">
+                <div class="guide-notice">
+                    <p class="guide-notice__title product-notice__title--sky">
+                        <i class="fa-solid fa-scale-balanced"></i> Non-Association &amp; No Endorsement
+                    </p>
+                    <p>
+                        The external sites listed below are provided as a convenience for members. Neither <strong>Civil Air Patrol</strong> nor the squadron are affiliated with, associated with, or receives commission from these businesses, nor does listing constitute an official endorsement.
+                    </p>
+                </div>
+
+                <div class="guide-notice">
+                    <p class="guide-notice__title product-notice__title--amber">
+                        <i class="fa-solid fa-triangle-exclamation"></i> Uniforms (CAPR 39-1)
+                    </p>
+                    <p>
+                        Members are responsible for ensuring clothing, insignia, and equipment purchased from third-party or surplus products comply with <strong>CAPR 39-1, <em>Civil Air Patrol Uniform Regulation</em></strong> prior to wear during activities.
+                    </p>
+                </div>
             </div>
-        </div>
+        </section>
 
         <!-- Vendor Cards Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <section class="grid-3" aria-label="Recommended equipment products">
+
+            <!-- Vendor: Official Vanguard -->
+            <article class="card  product-card product-card--featured">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">Vanguard Military</h3>
+                    <p class="product-card__desc">
+                        Primary commercial supplier for CAP-specific insignia, ribbons, patches, and official uniform accoutrements.
+                    </p>
+                </div>
+                <a href="https://www.vanguardmil.com/pages/civil-air-patrol-collection" target="_blank" rel="noopener noreferrer"
+                    class="btn btn--amber btn--block">
+                    <span>Vanguard CAP Store</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </a>
+            </article>
 
             <!-- Vendor: Army Surplus World -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-amber-100 text-amber-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Surplus & Accessories
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">Army Surplus World</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">Army Surplus World</h3>
+                    <p class="product-card__desc">
                         Source for military surplus, Air Force dress uniform pieces, boots, name tapes, and tactical gear at discounted prices.
                     </p>
                 </div>
                 <a href="https://www.armysurplusworld.com" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Visit Website
+                    class="btn btn--neu btn--block">
+                    <span>Visit Army Surplus World</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: Venture Surplus -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-blue-100 text-blue-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Genuine USGI Surplus
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">Venture Surplus</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">Venture Surplus</h3>
+                    <p class="product-card__desc">
                         Specializes in US Military issue (USGI) gear, field trousers, combat jackets, tactical pouches, and load-bearing equipment.
                     </p>
                 </div>
                 <a href="https://www.venturesurplus.com" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Visit Website
+                    class="btn btn--neu btn--block">
+                    <span>Visit Venture Surplus</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: US Patriot Tactical -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Uniforms & Boots
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">US Patriot Tactical</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
-                        Authorized provider for USAF clothing, OCP uniforms, flight suits, duty boots, and tactical accessories.
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">US Patriot Tactical</h3>
+                    <p class="product-card__desc">
+                        Commercial provider for USAF clothing, OCP uniforms, flight suits, duty boots, and tactical accessories.
                     </p>
                 </div>
                 <a href="https://uspatriottactical.com/us-military-ocp-uniforms" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Visit Website
+                    class="btn btn--neu btn--block">
+                    <span>Visit US Patriot Tactical</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: TacticalGear -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-blue-100 text-blue-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Air Force Uniforms
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">TacticalGear</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">TacticalGear</h3>
+                    <p class="product-card__desc">
                         Offers a dedicated Air Force uniform section with OCP coats, trousers, boots, undershirts, and outerwear options.
                     </p>
                 </div>
                 <a href="https://tacticalgear.com/air-force-uniforms" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Visit Website
+                    class="btn btn--neu btn--block">
+                    <span>Visit TacticalGear</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: Propper -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-amber-100 text-amber-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Direct Manufacturer
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">Propper</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">Propper</h3>
+                    <p class="product-card__desc">
                         Contract manufacturer of military apparel. Direct source for mil-spec OCP coats, trousers, and operational gear.
                     </p>
                 </div>
                 <a href="https://propper.com/military-uniforms/air-force-uniform/ocp-uniform" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Visit Website
+                    class="btn btn--neu btn--block">
+                    <span>Visit Propper</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: Tru-Spec -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-indigo-100 text-indigo-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Issue OCP Collection
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">Tru-Spec</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">Tru-Spec</h3>
+                    <p class="product-card__desc">
                         Features issue-style OCP uniforms and operational clothing designed for military and public safety personnel.
                     </p>
                 </div>
                 <a href="https://truspec.com/collections/issue-ocp" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Visit Website
+                    class="btn btn--neu btn--block">
+                    <span>Visit Tru-Spec</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: Amazon Search -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-purple-100 text-purple-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        General Marketplace
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">Amazon (OCP Search)</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">Amazon</h3>
+                    <p class="product-card__desc">
                         Marketplace for OCP accessories, undershirts, and boots. Verify exact pattern, color, and fabric compliance before buying.
                     </p>
                 </div>
                 <a href="https://amazon.com/s?k=OCP" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Search Amazon
+                    class="btn btn--neu btn--block">
+                    <span>Search Amazon</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
             <!-- Vendor: eBay & Surplus Exchanges -->
-            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-purple-100 text-purple-800 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Peer-to-Peer & Used
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">eBay & Uniform Exchanges</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
-                        Peer marketplace for surplus ABUs, OCPs, blues coats, and insignia. Search terms: "USAF ABU Coat", "CAP Blues Uniform", "ABU Pants".
+            <article class="card  product-card">
+                <div class="product-card__body">
+                    <h3 class="product-card__title">eBay &amp; Uniform Exchanges</h3>
+                    <p class="product-card__desc">
+                        Peer marketplace for surplus ABUs, OCPs, blues coats, and insignia. Search terms: &ldquo;USAF OCP Shirt&rdquo;, &ldquo;CAP Blues Uniform&rdquo;, &ldquo;ABU Pants&rdquo;.
                     </p>
                 </div>
                 <a href="https://www.ebay.com/sch/i.html?_nkw=air+force+abu+uniform" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Search on eBay
+                    class="btn btn--neu btn--block">
+                    <span>Search on eBay</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                 </a>
-            </div>
+            </article>
 
-            <!-- Vendor: Official Vanguard -->
-            <div class="bg-slate-50 border border-slate-200 rounded-2xl shadow-sm p-5 flex flex-col justify-between space-y-4">
-                <div class="space-y-3">
-                    <span class="inline-block bg-slate-200 text-slate-700 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                        Official Supplier
-                    </span>
-                    <h3 class="font-extrabold text-base text-slate-900">Vanguard Military</h3>
-                    <p class="text-xs text-slate-600 leading-relaxed">
-                        Official supplier for CAP-specific insignia, ribbons, patches, and official uniform accoutrements.
-                    </p>
-                </div>
-                <a href="https://www.vanguardmil.com/pages/civil-air-patrol-collection" target="_blank" rel="noopener noreferrer"
-                    class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs py-2.5 rounded-xl transition text-center">
-                    Vanguard CAP Store
-                </a>
-            </div>
-
-        </div>
+        </section>
     </main>
 
     <app-footer></app-footer>

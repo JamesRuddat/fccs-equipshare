@@ -1,12 +1,37 @@
-// /js/state.js
+// /js/state.js - Shared Client State & Toast Notifications (Pure CSS)
+
+const USER_CACHE_KEY = 'equipshare_cached_user';
+
+function loadCachedUser() {
+    try {
+        const raw = localStorage.getItem(USER_CACHE_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+}
 
 export const AppState = {
     supply: [],
     membersList: [],
     cart: JSON.parse(localStorage.getItem('equipshare_cart') || '[]'),
     requisition: JSON.parse(localStorage.getItem('equipshare_requisition') || '[]'),
-    currentUser: null
+    currentUser: loadCachedUser()
 };
+
+export function saveCurrentUser(user) {
+    AppState.currentUser = user || null;
+    try {
+        if (user) {
+            localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
+        } else {
+            localStorage.removeItem(USER_CACHE_KEY);
+        }
+    } catch (e) {
+        console.error("Failed to write user to localStorage:", e);
+    }
+    window.dispatchEvent(new CustomEvent('user-state-changed', { detail: AppState.currentUser }));
+}
 
 export function saveRequisition() {
     try {
@@ -19,7 +44,6 @@ export function saveRequisition() {
 
 export function saveCart() {
     localStorage.setItem('equipshare_cart', JSON.stringify(AppState.cart || []));
-    // Notify all web components and scripts that the cart was updated
     window.dispatchEvent(new CustomEvent('cart-updated'));
 }
 
@@ -28,13 +52,13 @@ export function showToast(message) {
     if (!container) {
         container = document.createElement('div');
         container.id = 'toast-container';
-        container.className = 'fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none no-print';
+        container.className = 'toast-stack no-print';
         document.body.appendChild(container);
     }
 
     const toast = document.createElement('div');
-    toast.className = 'bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg border border-slate-700 transition-all transform translate-y-2';
-    toast.innerHTML = `<i class="fa-solid fa-circle-check text-brand-500 mr-2"></i>${message}`;
+    toast.className = 'toast-item';
+    toast.innerHTML = `<i class="fa-solid fa-circle-check toast-item__icon"></i><span>${message}</span>`;
 
     container.appendChild(toast);
     setTimeout(() => toast.remove(), 3500);

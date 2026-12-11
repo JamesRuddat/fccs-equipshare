@@ -48,8 +48,7 @@ const ROLE_PERMISSIONS = {
 };
 
 /**
- * Checks if a user has permission to perform a specific action
- */
+ * Checks if a user has permission to perform a specific action*/
 export function hasPermission(userRole, permission) {
     const allowedPermissions = ROLE_PERMISSIONS[userRole] || ROLE_PERMISSIONS[ROLES.MEMBER];
     return allowedPermissions.includes(permission);

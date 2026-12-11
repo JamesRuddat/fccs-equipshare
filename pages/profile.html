@@ -1,216 +1,139 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EquipShare | Profile & Issued Property</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0f172a">
+    <title>EquipShare | Profile</title>
     <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
 
-    <script>window.process = { env: { NODE_ENV: 'production' } };</script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        barcode: ['"Libre Barcode 39 Text"', 'cursive'],
-                    },
-                    colors: {
-                        brand: {
-                            50: '#f4f6f0',
-                            100: '#e3e8d9',
-                            500: '#65a30d', // tactical lime
-                            600: '#4d7c0f', // ranger green primary
-                            700: '#3f6212', // dark olive
-                            900: '#1a2e05'  // deep army green
-                        }
-                    }
-                }
-            }
-        }
-    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/pages.css">
 
     <script type="module" src="/js/components.js"></script>
 </head>
 
-<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-brand-500 selection:text-white">
+<body>
 
-<app-header class="block min-h-[64px]"></app-header>
+    <app-header></app-header>
 
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <main class="page-container">
 
         <!-- Header & Profile Info Bar -->
-        <div
-            class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div class="flex items-center gap-4">
-                <div
-                    class="w-14 h-14 rounded-2xl bg-brand-600 text-white flex items-center justify-center font-extrabold text-xl shadow-md uppercase">
-                    <span id="user-avatar-initials">--</span>
-                </div>
+        <div class="card profile-banner">
+            <div class="profile-banner__identity">
+                <div class="profile-avatar"><span id="user-avatar-initials">--</span></div>
                 <div>
-                    <div class="flex items-center gap-2">
-                        <h2 id="user-display-name" class="text-2xl font-extrabold text-slate-900">Loading Profile...</h2>
-                        <span id="user-role-badge"
-                            class="bg-brand-100 text-brand-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full capitalize">
-                            Member
-                        </span>
+                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <h2 id="user-display-name" class="toolbar__title">Loading Profile...</h2>
+                        <span id="user-role-badge" class="badge badge--in" style="text-transform:capitalize;">Member</span>
                     </div>
-                    <p id="user-display-email" class="text-slate-500 text-xs mt-0.5">member@squadron.org</p>
+                    <p id="user-display-email" class="toolbar__subtitle">member@squadron.org</p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 w-full md:w-auto">
-                <button id="btn-open-edit-profile"
-                    class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-xl transition flex items-center gap-2 shadow-sm">
-                    <i class="fa-solid fa-user-pen text-slate-600"></i> Edit Profile
-                </button>
-            </div>
+            <button type="button" id="btn-open-edit-profile" class="btn btn--neu">
+                <i class="fa-solid fa-user-pen"></i> Edit Profile
+            </button>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-            <!-- Left Column: Account Details Widget -->
-            <div class="space-y-4">
-                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                    <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
-                        <i class="fa-solid fa-address-card text-brand-600"></i> Account Information
-                    </h3>
-
-                    <div class="space-y-3 text-xs">
-                        <div class="flex justify-between items-center py-2 border-b border-slate-100">
-                            <span class="text-slate-500 font-medium">Full Name:</span>
-                            <span id="info-full-name" class="font-bold text-slate-900">--</span>
-                        </div>
-                        <div class="flex justify-between items-center py-2 border-b border-slate-100">
-                            <span class="text-slate-500 font-medium">Phone Number:</span>
-                            <span id="info-phone" class="font-mono font-bold text-slate-900">Not Provided</span>
-                        </div>
-                        <div class="flex justify-between items-center py-2 border-b border-slate-100">
-                            <span class="text-slate-500 font-medium">Email Address:</span>
-                            <span id="info-email" class="font-bold text-slate-900">--</span>
-                        </div>
-                        <div class="flex justify-between items-center py-2">
-                            <span class="text-slate-500 font-medium">Account Role:</span>
-                            <span id="info-role" class="font-bold text-brand-600 capitalize">Member</span>
-                        </div>
+        <div class="split-grid split-grid--1-2">
+            <!-- Left Column: Account Details -->
+            <div style="display:flex; flex-direction:column; gap:1rem;">
+                <div class="card">
+                    <div class="section-header">
+                        <h3 class="section-header__title"><i class="fa-solid fa-address-card"></i> Account Info</h3>
                     </div>
+                    <div class="profile-kv-row"><span>Name:</span><strong id="info-full-name">--</strong></div>
+                    <div class="profile-kv-row"><span>Phone:</span><strong id="info-phone" class="font-mono">Not Provided</strong></div>
+                    <div class="profile-kv-row"><span>Email:</span><strong id="info-email">--</strong></div>
+                    <div class="profile-kv-row"><span>Role:</span><strong id="info-role" style="text-transform:capitalize;">Member</strong></div>
                 </div>
 
-                <!-- Summary Status Card -->
-                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-                    <div class="flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Active Liabilities</span>
-                        <span id="total-issued-count"
-                            class="bg-indigo-100 text-indigo-800 text-xs font-extrabold px-2.5 py-1 rounded-lg">
-                            0 Items Issued
-                        </span>
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--text-muted);">Active</span>
+                        <span id="total-issued-count" class="badge badge--issued">0 Items Issued</span>
                     </div>
                 </div>
             </div>
 
             <!-- Right Column: Issued Equipment & Pending Requests -->
-            <div class="lg:col-span-2 space-y-6">
-
-                <!-- Issued Property Table -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div class="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
-                        <h3 id="issued-equipment-count" class="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <i class="fa-solid fa-boxes-packing text-brand-600"></i> Issued Equipment (0)
+            <div style="display:flex; flex-direction:column; gap:1.5rem;">
+                <div class="table-wrap">
+                    <div style="padding:1rem 1.25rem; border-bottom:1px solid rgba(0,0,0,0.06);">
+                        <h3 id="issued-equipment-count" class="section-header__title">
+                            <i class="fa-solid fa-boxes-packing"></i> Issued Equipment (0)
                         </h3>
                     </div>
-
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs border-collapse">
+                    <div class="table-scroll">
+                        <table class="data-table">
                             <thead>
-                                <tr class="bg-slate-100 text-slate-600 uppercase tracking-wider font-bold border-b border-slate-200">
-                                    <th class="p-3">Tag Code</th>
-                                    <th class="p-3">Item Title</th>
-                                    <th class="p-3">Size</th>
-                                    <th class="p-3">Issued Date</th>
-                                    <th class="p-3 text-right">Status</th>
+                                <tr>
+                                    <th>Tag</th>
+                                    <th>Item</th>
+                                    <th>Size</th>
+                                    <th>Issued Date</th>
+                                    <th style="text-align:right;">Status</th>
                                 </tr>
                             </thead>
-                            <tbody id="issued-equipment-list" class="divide-y divide-slate-100 font-medium">
-                                <tr>
-                                    <td colspan="5" class="p-6 text-center text-slate-400">Loading issued equipment...</td>
-                                </tr>
+                            <tbody id="issued-equipment-list">
+                                <tr><td colspan="5" style="text-align:center; padding:1.5rem;">Loading issued equipment...</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
-                <!-- Pending Requests Table -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div class="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
-                        <h3 id="pending-requests-count" class="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <i class="fa-solid fa-clock-rotate-left text-amber-500"></i> Pending Requests (0)
+                <div class="table-wrap">
+                    <div style="padding:1rem 1.25rem; border-bottom:1px solid rgba(0,0,0,0.06);">
+                        <h3 id="pending-requests-count" class="section-header__title">
+                            <i class="fa-solid fa-clock-rotate-left"></i> Pending Requests (0)
                         </h3>
                     </div>
-
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs border-collapse">
+                    <div class="table-scroll">
+                        <table class="data-table">
                             <thead>
-                                <tr class="bg-slate-100 text-slate-600 uppercase tracking-wider font-bold border-b border-slate-200">
-                                    <th class="p-3">Tag Code</th>
-                                    <th class="p-3">Item Title</th>
-                                    <th class="p-3">Requested Size</th>
-                                    <th class="p-3 text-right">Status</th>
+                                <tr>
+                                    <th>Tag</th>
+                                    <th>Item</th>
+                                    <th>Requested Size</th>
+                                    <th style="text-align:right;">Status</th>
                                 </tr>
                             </thead>
-                            <tbody id="pending-requests-list" class="divide-y divide-slate-100 font-medium">
-                                <tr>
-                                    <td colspan="4" class="p-6 text-center text-slate-400">No pending equipment requests.</td>
-                                </tr>
+                            <tbody id="pending-requests-list">
+                                <tr><td colspan="4" style="text-align:center; padding:1.5rem;">No pending equipment requests.</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
-
             </div>
-
         </div>
     </main>
 
     <!-- EDIT PROFILE MODAL -->
-    <div id="edit-profile-modal"
-        class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden text-xs">
-            <div class="p-4 bg-slate-900 text-white flex justify-between items-center">
-                <h3 class="font-bold text-sm">Edit Profile Information</h3>
-                <button type="button" id="btn-close-edit-profile" class="text-slate-400 hover:text-white p-1">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
+    <div id="edit-profile-modal" class="modal-backdrop is-hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 class="section-header__title">Edit Profile Information</h3>
+                <button type="button" id="btn-close-edit-profile" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
             </div>
-
-            <form id="edit-profile-form" class="p-6 space-y-4">
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Full Name</label>
-                    <input type="text" id="edit-full-name" required
-                        class="w-full p-2.5 border border-slate-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+            <form id="edit-profile-form" class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Full Name</label>
+                    <input type="text" id="edit-full-name" required class="form-input">
                 </div>
-
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Phone Number</label>
-                    <input type="tel" id="edit-phone" placeholder="(555) 000-0000"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                <div class="form-group">
+                    <label class="form-label">Phone Number</label>
+                    <input type="tel" id="edit-phone" placeholder="(555) 000-0000" class="form-input">
                 </div>
-
-                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                    <button type="button" id="btn-cancel-edit-profile"
-                        class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg font-bold hover:bg-slate-200 transition">
-                        Cancel
-                    </button>
-                    <button type="submit"
-                        class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-bold shadow-sm transition">
-                        Save Profile
-                    </button>
+                <div class="modal-footer" style="padding:0; border:none;">
+                    <button type="button" id="btn-cancel-edit-profile" class="btn btn--neu">Cancel</button>
+                    <button type="submit" class="btn btn--primary">Save Profile</button>
                 </div>
             </form>
         </div>

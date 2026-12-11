@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /pages/catalog.html
+Allow: /pages/checklist.html
+Allow: /pages/vendors.html
+Disallow: /pages/supply.html
+Disallow: /pages/members.html
+Disallow: /pages/profile.html
+Disallow: /pages/return.html
+Disallow: /partials/
+
+Sitemap: https://fccs-equipshare.netlify.app/sitemap.xml

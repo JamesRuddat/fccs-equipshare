@@ -1,0 +1,160 @@
+/* /css/base.css - Design Tokens, Reset & Core Layout Shell */
+:root {
+    /* Neumorphic Soft-UI Palette */
+    --bg-canvas: #e8e8e8;
+    --bg-surface: #ececec;
+    --bg-recessed: #e0e0e0;
+    --shadow-dark: #c5c5c5;
+    --shadow-light: #ffffff;
+
+    /* Brand & CAP Accents */
+    --brand-primary: #4d7c0f;
+    --brand-primary-hover: #3f6212;
+    --brand-accent: #65a30d;
+    --brand-soft: #e3e8d9;
+    --cap-blue: #002f6c;
+    --cap-red: #ba0c2f;
+
+    /* Semantic Status Colors */
+    --status-amber: #f59e0b;
+    --status-amber-bg: #fef3c7;
+    --status-amber-text: #92400e;
+    --status-indigo: #4f46e5;
+    --status-indigo-hover: #4338ca;
+    --status-indigo-bg: #e0e7ff;
+    --status-indigo-text: #3730a3;
+    --status-danger: #dc2626;
+    --status-danger-hover: #b91c1c;
+    --status-danger-bg: #fee2e2;
+
+    /* Neutrals & Dark Chrome */
+    --chrome-dark: #0f172a;
+    --chrome-dark-elevated: #1e293b;
+    --text-main: #131313;
+    --text-muted: #52525b;
+    --text-subtle: #71717a;
+
+    /* Concentric Geometry & Radii */
+    --radius-lg: 1rem;      /* 16px - Outer Cards, Banners, Modals */
+    --radius-md: 0.75rem;   /* 12px - Inner Wells, Media Boxes, Buttons, Inputs */
+    --radius-sm: 0.5rem;    /* 8px  - Badges, Steppers, Nested Controls */
+    --radius-pill: 9999px;
+
+    /* Smooth Fade Transition */
+    --ease-fade: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* Neumorphic Shadows */
+    --neu-extrude: 6px 6px 12px var(--shadow-dark), -6px -6px 12px var(--shadow-light);
+    --neu-extrude-sm: 3px 3px 6px var(--shadow-dark), -3px -3px 6px var(--shadow-light);
+    --neu-inset: inset 4px 4px 8px var(--shadow-dark), inset -4px -4px 8px var(--shadow-light);
+    --neu-inset-sm: inset 2px 2px 5px var(--shadow-dark), inset -2px -2px 5px var(--shadow-light);
+}
+
+/* 1. RESET & BASE ELEMENTS */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    background-color: var(--bg-canvas);
+    color: var(--text-main);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+    transition: color var(--ease-fade), background-color var(--ease-fade);
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+    transition: background-color var(--ease-fade), color var(--ease-fade), border-color var(--ease-fade), box-shadow var(--ease-fade), transform var(--ease-fade);
+}
+
+button {
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+img,
+svg,
+canvas {
+    display: block;
+    max-width: 100%;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar { width: 10px; height: 30px;}
+::-webkit-scrollbar-track { background: var(--chrome-dark-elevated); }
+::-webkit-scrollbar-thumb { background: var(--text-subtle); border-radius: var(--radius-pill); }
+::-webkit-scrollbar-thumb:hover { background: var(--shadow-dark); }
+
+/* 2. CORE UTILITIES */
+.font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+.hidden, .is-hidden { display: none !important; }
+.space-y-2 > * + * { margin-top: 0.5rem; }
+.space-y-4 > * + * { margin-top: 1rem; }
+
+/* 3. ZERO-CLS WEB COMPONENT SHELLS */
+app-header,
+app-header:not(:defined) {
+    display: block;
+    min-height: 64px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background-color: var(--chrome-dark);
+}
+
+app-footer {
+    display: block;
+    margin-top: auto;
+}
+
+/* 4. PAGE CONTAINERS & PRINT */
+.page-container {
+    flex: 1;
+    width: 100%;
+    max-width: 80rem;
+    margin: 0 auto;
+    padding: 1.5rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.page-container--narrow { max-width: 64rem; }
+.page-container--centered { max-width: 48rem; justify-content: center; }
+
+@media (min-width: 768px) {
+    .page-container { padding: 2rem; }
+}
+
+@media print {
+    .no-print,
+    app-header,
+    app-footer { display: none !important; }
+    body { background: #ffffff; color: #000000; }
+}
