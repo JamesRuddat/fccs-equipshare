@@ -1,8 +1,9 @@
-// /js/firebase-db.js - Clean Data Access Layer with Dual-List Inventory & Issue Tracking
+// /js/firebase-db.js - Clean Data Access Layer with Atomic Dual-List Inventory & In-Place Read Caching
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import {
-    getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc,
-    addDoc, getDocs, query, where, serverTimestamp
+    initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+    collection, doc, setDoc, getDoc, updateDoc, deleteDoc,
+    addDoc, getDocs, query, where, or, and, serverTimestamp, runTransaction, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -19,16 +20,85 @@ const firebaseConfig = {
     measurementId: "G-YRW7ZCNXRY"
 };
 
-// Initialize Firebase App
+// Initialize Firebase App with Multi-Tab IndexedDB Persistence
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+export const db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+    })
+});
 
 const supplyRef = collection(db, "supply");
 const usersRef = collection(db, "users");
 const issuesRef = collection(db, "issues");
 
-// Helper to convert array/string input to a clean string array
+/* --- SMART READ CACHE (IN-PLACE PATCHING + TTL) --- */
+const SUPPLY_CACHE_KEY = 'equipshare_supply_cache_v3';
+const SUPPLY_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes (safe because writes patch cache in-place)
+const PROFILE_CACHE_PREFIX = 'equipshare_profile_';
+const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const USERS_CACHE_KEY = 'equipshare_users_cache_v1';
+
+let inflightSupplyPromise = null;
+let inflightUsersPromise = null;
+
+export function invalidateSupplyCache() {
+    inflightSupplyPromise = null;
+    try {
+        sessionStorage.removeItem(SUPPLY_CACHE_KEY);
+        sessionStorage.removeItem('equipshare_supply_cache_v2');
+        localStorage.removeItem('equipshare_supply_cache_v1');
+    } catch { /* ignore storage errors */ }
+}
+
+function readCachedSupply() {
+    try {
+        const raw = sessionStorage.getItem(SUPPLY_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.items) && (Date.now() - parsed.timestamp) < SUPPLY_CACHE_TTL_MS) {
+            return parsed.items;
+        }
+    } catch { /* ignore parse errors */ }
+    return null;
+}
+
+function writeCachedSupply(items) {
+    try {
+        sessionStorage.setItem(SUPPLY_CACHE_KEY, JSON.stringify({
+            timestamp: Date.now(),
+            items
+        }));
+    } catch { /* ignore quota errors */ }
+}
+
+/**
+ * Patches a single item inside the sessionStorage cache so the UI stays
+ * 100% up-to-date without re-reading the entire `supply` collection.
+ */
+function patchSupplyCacheItem(itemId, updaterFn) {
+    const cached = readCachedSupply();
+    if (!cached) return;
+
+    const idx = cached.findIndex(i => i.id === itemId);
+    if (idx === -1) return;
+
+    const updated = updaterFn({ ...cached[idx] });
+    if (updated === null) {
+        cached.splice(idx, 1);
+    } else {
+        cached[idx] = updated;
+    }
+    writeCachedSupply(cached);
+}
+
+// Normalize size labels ("One Size" -> "OS")
+export const normalizeSizeKey = (size) => {
+    const clean = String(size || "OS").toUpperCase().trim();
+    return (!clean || clean === "ONE SIZE") ? "OS" : clean;
+};
+
 const parseArray = (input) => {
     if (Array.isArray(input)) return input.map(s => String(s).trim()).filter(Boolean);
     if (typeof input === 'string' && input.trim()) {
@@ -37,17 +107,14 @@ const parseArray = (input) => {
     return [];
 };
 
-/**
- * Helper to normalize stock object input.
- * Output: { [sizeLabel]: quantityNumber }
- */
 const parseStock = (stockInput, defaultQuantity = 1) => {
     if (stockInput && typeof stockInput === 'object' && !Array.isArray(stockInput)) {
         const cleanStock = {};
         Object.keys(stockInput).forEach(size => {
             const qty = parseInt(stockInput[size], 10);
             if (!isNaN(qty) && qty >= 0) {
-                cleanStock[size.trim().toUpperCase()] = qty;
+                const key = normalizeSizeKey(size);
+                cleanStock[key] = (cleanStock[key] || 0) + qty;
             }
         });
         return Object.keys(cleanStock).length > 0 ? cleanStock : { "OS": defaultQuantity };
@@ -57,26 +124,20 @@ const parseStock = (stockInput, defaultQuantity = 1) => {
     return { "OS": !isNaN(qty) && qty >= 0 ? qty : defaultQuantity };
 };
 
-/**
- * Calculates total available stock count across all sizes for an item.
- */
 export const getTotalQuantity = (stockMap) => {
     if (!stockMap || typeof stockMap !== 'object') return 0;
     return Object.values(stockMap).reduce((sum, q) => sum + (parseInt(q, 10) || 0), 0);
 };
 
-/* ==========================================================================
-   LIST 1: SUPPLY / INVENTORY MANAGEMENT (`supply` collection)
-   ========================================================================== */
+/* --- LIST 1: SUPPLY / INVENTORY MANAGEMENT (`supply` collection) --- */
 
-/**
- * CREATE: Adds a new inventory item to the supply closet.
- */
 export async function createSupplyItem(itemData) {
     const stockMap = parseStock(itemData.stock, itemData.quantity || 1);
     const totalQty = getTotalQuantity(stockMap);
 
-    let initialStatus = itemData.status || (totalQty > 0 ? "IN" : "OUT");
+    const initialStatus = itemData.status === "VANGUARD"
+        ? "VANGUARD"
+        : (totalQty > 0 ? "IN" : "OUT");
 
     const payload = {
         locationCode: (itemData.locationCode || "").toUpperCase().trim(),
@@ -94,17 +155,92 @@ export async function createSupplyItem(itemData) {
         createdAt: serverTimestamp()
     };
 
-    return await addDoc(supplyRef, payload);
+    const docRef = await addDoc(supplyRef, payload);
+
+    // Append directly to cache if present
+    const cached = readCachedSupply();
+    if (cached) {
+        cached.push({
+            id: docRef.id,
+            ...payload,
+            createdAt: Date.now(),
+            totalQuantity: totalQty
+        });
+        writeCachedSupply(cached);
+    }
+
+    return docRef;
+}
+
+export async function getSupplyItems(forceRefresh = false) {
+    if (!forceRefresh) {
+        const cached = readCachedSupply();
+        if (cached) return cached;
+        if (inflightSupplyPromise) return inflightSupplyPromise;
+    }
+
+    inflightSupplyPromise = getDocs(supplyRef)
+        .then(snapshot => {
+            const items = snapshot.docs.map(d => {
+                const data = d.data();
+                const stockMap = parseStock(data.stock || { "OS": 1 }, 0);
+                return {
+                    id: d.id,
+                    ...data,
+                    stock: stockMap,
+                    totalQuantity: getTotalQuantity(stockMap)
+                };
+            });
+            writeCachedSupply(items);
+            return items;
+        })
+        .finally(() => {
+            inflightSupplyPromise = null;
+        });
+
+    return inflightSupplyPromise;
+}
+
+export async function getSupplyItemByCode(code) {
+    const cleanCode = String(code || "").toUpperCase().trim();
+    if (!cleanCode) return null;
+
+    const cached = readCachedSupply();
+    if (cached) {
+        const found = cached.find(i => (i.locationCode || "").toUpperCase() === cleanCode);
+        if (found) return found;
+    }
+
+    const q = query(supplyRef, where("locationCode", "==", cleanCode));
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+
+    const d = snap.docs[0];
+    const data = d.data();
+    const stockMap = parseStock(data.stock || { "OS": 1 }, 0);
+    return {
+        id: d.id,
+        ...data,
+        stock: stockMap,
+        totalQuantity: getTotalQuantity(stockMap)
+    };
 }
 
 /**
- * READ ALL SUPPLY: Fetches all inventory items from closet stock.
+ * PUBLIC CATALOG QUERY: Skips `hideFromCatalog == true` items on the server
+ * to save reads on public catalog visits (reuses full cache if already loaded).
  */
-export async function getSupplyItems() {
-    const snapshot = await getDocs(supplyRef);
+export async function getPublicSupplyItems(forceRefresh = false) {
+    if (!forceRefresh) {
+        const cached = readCachedSupply();
+        if (cached) return cached.filter(i => !i.hideFromCatalog);
+    }
+
+    const q = query(supplyRef, where("hideFromCatalog", "==", false));
+    const snapshot = await getDocs(q);
     return snapshot.docs.map(d => {
         const data = d.data();
-        const stockMap = data.stock || { "OS": 1 };
+        const stockMap = parseStock(data.stock || { "OS": 1 }, 0);
         return {
             id: d.id,
             ...data,
@@ -114,9 +250,30 @@ export async function getSupplyItems() {
     });
 }
 
-/**
- * UPDATE: Updates specific metadata or stock maps on an inventory item.
- */
+export async function getSupplyItemById(itemId, forceRefresh = false) {
+    if (!itemId) return null;
+
+    if (!forceRefresh) {
+        const cached = readCachedSupply();
+        if (cached) {
+            const found = cached.find(i => i.id === itemId);
+            if (found) return found;
+        }
+    }
+
+    const snap = await getDoc(doc(db, "supply", itemId));
+    if (!snap.exists()) return null;
+
+    const data = snap.data();
+    const stockMap = parseStock(data.stock || { "OS": 1 }, 0);
+    return {
+        id: snap.id,
+        ...data,
+        stock: stockMap,
+        totalQuantity: getTotalQuantity(stockMap)
+    };
+}
+
 export async function updateSupplyItem(itemId, updatedData) {
     const itemRef = doc(db, "supply", itemId);
     const cleanPayload = {};
@@ -131,7 +288,7 @@ export async function updateSupplyItem(itemId, updatedData) {
     if (updatedData.hideFromCatalog !== undefined) cleanPayload.hideFromCatalog = !!updatedData.hideFromCatalog;
 
     if (updatedData.stock !== undefined) {
-        const stockMap = parseStock(updatedData.stock);
+        const stockMap = parseStock(updatedData.stock, 0);
         cleanPayload.stock = stockMap;
         cleanPayload.sizes = Object.keys(stockMap);
         cleanPayload.isOneSize = Object.keys(stockMap).length === 1 && Object.keys(stockMap)[0] === "OS";
@@ -145,83 +302,298 @@ export async function updateSupplyItem(itemId, updatedData) {
     if (updatedData.categories !== undefined) cleanPayload.categories = parseArray(updatedData.categories);
 
     await updateDoc(itemRef, cleanPayload);
+
+    // Patch in-place instead of nuking the entire collection cache
+    patchSupplyCacheItem(itemId, (existing) => {
+        const merged = { ...existing, ...cleanPayload };
+        if (cleanPayload.stock) {
+            merged.totalQuantity = getTotalQuantity(cleanPayload.stock);
+        }
+        return merged;
+    });
 }
 
-/**
- * DELETE: Hard-deletes an inventory item document.
- */
 export async function deleteSupplyItem(itemId) {
     await deleteDoc(doc(db, "supply", itemId));
+    patchSupplyCacheItem(itemId, () => null);
 }
 
-/* ==========================================================================
-   LIST 2: ISSUED EQUIPMENT LEDGER (`issues` collection)
-   ========================================================================== */
+export async function bulkUpsertSupplyItems(itemsArray) {
+    if (!Array.isArray(itemsArray) || itemsArray.length === 0) {
+        return { updated: 0, created: 0 };
+    }
 
-/**
- * DIRECT ISSUE:
- * 1. Decrements 1 unit of target size in supply closet (`supply` collection).
- * 2. Status stays "IN" unless remaining stock across all sizes hits 0.
- * 3. Creates a separate checkout record in the `issues` collection.
- */
+    const CHUNK_SIZE = 450;
+    let updated = 0;
+    let created = 0;
+
+    for (let i = 0; i < itemsArray.length; i += CHUNK_SIZE) {
+        const chunk = itemsArray.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+
+        chunk.forEach(raw => {
+            const stockMap = parseStock(raw.stock !== undefined ? raw.stock : raw.qty, 0);
+            const totalQty = getTotalQuantity(stockMap);
+            const sizes = Object.keys(stockMap);
+
+            const status = raw.status === "VANGUARD"
+                ? "VANGUARD"
+                : (totalQty > 0 ? "IN" : "OUT");
+
+            const rawCats = raw.categories ?? raw.cat ?? raw.category ?? ["General"];
+            const categories = parseArray(rawCats);
+
+            const payload = {
+                locationCode: (raw.locationCode || "").toUpperCase().trim(),
+                location: (raw.location || "Main Supply Closet").trim(),
+                title: (raw.title || "Untitled Item").trim(),
+                price: parseFloat(raw.price) || 0,
+                categories: categories.length > 0 ? categories : ["General"],
+                sizes,
+                stock: stockMap,
+                isOneSize: sizes.length === 1 && sizes[0] === "OS",
+                status,
+                hideFromCatalog: !!raw.hideFromCatalog,
+                vanguardUrl: (raw.vanguardUrl || "").trim(),
+                image: (raw.image || "").trim()
+            };
+
+            const existingId = raw.id ? String(raw.id).trim() : "";
+            if (existingId) {
+                const itemRef = doc(db, "supply", existingId);
+                batch.set(itemRef, { ...payload, updatedAt: serverTimestamp() }, { merge: true });
+                updated++;
+            } else {
+                const newRef = doc(supplyRef);
+                batch.set(newRef, { ...payload, createdAt: serverTimestamp() });
+                created++;
+            }
+        });
+
+        await batch.commit();
+    }
+
+    invalidateSupplyCache();
+    return { updated, created };
+}
+
+/* --- LIST 2: ISSUED EQUIPMENT & PENDING REQUESTS LEDGER (`issues` collection) --- */
+
 export async function issueSupplyItemToMember(itemId, memberData, selectedSize = "OS") {
     const itemRef = doc(db, "supply", itemId);
-    const itemDoc = await getDoc(itemRef);
+    const newIssueRef = doc(issuesRef);
+    const targetSize = normalizeSizeKey(selectedSize);
+    let latestStock = null;
+    let latestStatus = null;
 
-    if (!itemDoc.exists()) throw new Error("Supply item does not exist.");
+    await runTransaction(db, async (transaction) => {
+        const itemDoc = await transaction.get(itemRef);
+        if (!itemDoc.exists()) throw new Error("Supply item does not exist.");
 
-    const itemData = itemDoc.data();
-    const stockMap = { ...(itemData.stock || { "OS": 1 }) };
-    const targetSize = (selectedSize || "OS").toUpperCase().trim();
+        const itemData = itemDoc.data();
+        const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
 
-    const currentQty = parseInt(stockMap[targetSize] || 0, 10);
-    if (currentQty <= 0) {
-        throw new Error(`Size "${targetSize}" is currently out of stock for "${itemData.title}".`);
-    }
+        const currentQty = parseInt(stockMap[targetSize] || 0, 10);
+        if (currentQty <= 0) {
+            throw new Error(`Size "${targetSize}" is currently out of stock for "${itemData.title}".`);
+        }
 
-    // 1. Deduct 1 unit from specified size
-    stockMap[targetSize] = currentQty - 1;
-    const totalRemaining = getTotalQuantity(stockMap);
+        stockMap[targetSize] = currentQty - 1;
+        const totalRemaining = getTotalQuantity(stockMap);
 
-    // 2. Status remains "IN" as long as total remaining stock > 0
-    let updatedStatus = "IN";
-    if (itemData.status === "VANGUARD") {
-        updatedStatus = "VANGUARD";
-    } else if (totalRemaining === 0) {
-        updatedStatus = "OUT";
-    }
+        let updatedStatus = "IN";
+        if (itemData.status === "VANGUARD") {
+            updatedStatus = "VANGUARD";
+        } else if (totalRemaining === 0) {
+            updatedStatus = "OUT";
+        }
 
-    await updateDoc(itemRef, {
-        stock: stockMap,
-        status: updatedStatus,
-        lastIssuedToUid: memberData?.uid || null,
-        lastIssuedToEmail: memberData?.email ? memberData.email.toLowerCase().trim() : null,
-        lastIssuedToName: memberData?.fullName || memberData?.displayName || "Unassigned Member",
-        lastIssuedDate: serverTimestamp()
-    });
+        latestStock = stockMap;
+        latestStatus = updatedStatus;
 
-    // 3. Log explicit checkout entry in the 'issues' collection
-    try {
-        await addDoc(issuesRef, {
+        transaction.update(itemRef, {
+            stock: stockMap,
+            status: updatedStatus,
+            lastIssuedToUid: memberData?.uid || null,
+            lastIssuedToEmail: memberData?.email ? memberData.email.toLowerCase().trim() : null,
+            lastIssuedToName: memberData?.fullName || memberData?.displayName || "Unassigned Member",
+            lastIssuedDate: serverTimestamp()
+        });
+
+        transaction.set(newIssueRef, {
             supplyItemId: itemId,
             locationCode: itemData.locationCode || "",
             title: itemData.title || "Untitled Item",
             size: targetSize,
-            price: itemData.price || 0,
+            price: parseFloat(itemData.price) || 0,
             issuedToUid: memberData?.uid || null,
             issuedToEmail: memberData?.email ? memberData.email.toLowerCase().trim() : null,
             issuedToName: memberData?.fullName || memberData?.displayName || "Unassigned / General Unit",
             status: "ISSUED",
             issuedAt: serverTimestamp()
         });
-    } catch (err) {
-        console.warn("Could not log issue record (Check Firestore Rules for 'issues'):", err);
+    });
+
+    if (latestStock) {
+        patchSupplyCacheItem(itemId, (existing) => ({
+            ...existing,
+            stock: latestStock,
+            status: latestStatus,
+            totalQuantity: getTotalQuantity(latestStock)
+        }));
     }
 }
 
-/**
- * READ ALL ISSUED PROPERTY: Fetches active checkout records from the `issues` collection.
- */
+export async function requestSupplyItem(itemId, memberData, selectedSize = "OS") {
+    const itemRef = doc(db, "supply", itemId);
+    const newRequestRef = doc(issuesRef);
+    const targetSize = normalizeSizeKey(selectedSize);
+    let latestStock = null;
+    let latestStatus = null;
+
+    await runTransaction(db, async (transaction) => {
+        const itemDoc = await transaction.get(itemRef);
+        if (!itemDoc.exists()) throw new Error("Item does not exist.");
+
+        const itemData = itemDoc.data();
+        const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+
+        const currentQty = parseInt(stockMap[targetSize] || 0, 10);
+        if (currentQty <= 0) {
+            throw new Error(`Size "${targetSize}" is out of stock for "${itemData.title}".`);
+        }
+
+        stockMap[targetSize] = currentQty - 1;
+        const totalRemaining = getTotalQuantity(stockMap);
+
+        const updatedStatus = itemData.status === "VANGUARD"
+            ? "VANGUARD"
+            : (totalRemaining > 0 ? "IN" : "OUT");
+
+        latestStock = stockMap;
+        latestStatus = updatedStatus;
+
+        transaction.update(itemRef, {
+            stock: stockMap,
+            status: updatedStatus
+        });
+
+        transaction.set(newRequestRef, {
+            supplyItemId: itemId,
+            locationCode: itemData.locationCode || "",
+            title: itemData.title || "Untitled Item",
+            size: targetSize,
+            price: parseFloat(itemData.price) || 0,
+            issuedToUid: memberData?.uid || null,
+            issuedToEmail: memberData?.email ? memberData.email.toLowerCase().trim() : null,
+            issuedToName: memberData?.fullName || memberData?.displayName || "Member",
+            issuedToPhone: memberData?.phone || "",
+            status: "REQUESTED",
+            requestedAt: serverTimestamp()
+        });
+    });
+
+    if (latestStock) {
+        patchSupplyCacheItem(itemId, (existing) => ({
+            ...existing,
+            stock: latestStock,
+            status: latestStatus,
+            totalQuantity: getTotalQuantity(latestStock)
+        }));
+    }
+}
+
+export async function issueSupplyItem(issueRecordId) {
+    const issueRef = doc(db, "issues", issueRecordId);
+    const issueDoc = await getDoc(issueRef);
+
+    if (!issueDoc.exists()) throw new Error("Request record no longer exists.");
+    const issueData = issueDoc.data();
+
+    await updateDoc(issueRef, {
+        status: "ISSUED",
+        issuedAt: serverTimestamp()
+    });
+
+    if (issueData.supplyItemId) {
+        try {
+            await updateDoc(doc(db, "supply", issueData.supplyItemId), {
+                lastIssuedToUid: issueData.issuedToUid || null,
+                lastIssuedToEmail: issueData.issuedToEmail || null,
+                lastIssuedToName: issueData.issuedToName || "Member",
+                lastIssuedDate: serverTimestamp()
+            });
+        } catch (err) {
+            console.warn("Could not update lastIssued metadata on supply item:", err);
+        }
+    }
+}
+
+export async function cancelPendingRequest(issueRecordId) {
+    const issueRef = doc(db, "issues", issueRecordId);
+    let restoredItemId = null;
+    let latestStock = null;
+    let latestStatus = null;
+
+    await runTransaction(db, async (transaction) => {
+        const issueDoc = await transaction.get(issueRef);
+        if (!issueDoc.exists()) throw new Error("Request record does not exist.");
+
+        const issueData = issueDoc.data();
+        if (issueData.status !== "REQUESTED") {
+            throw new Error("Only pending requests can be canceled.");
+        }
+
+        const targetSize = normalizeSizeKey(issueData.size || "OS");
+
+        if (issueData.supplyItemId) {
+            const itemRef = doc(db, "supply", issueData.supplyItemId);
+            const itemDoc = await transaction.get(itemRef);
+
+            if (itemDoc.exists()) {
+                const itemData = itemDoc.data();
+                const stockMap = parseStock(itemData.stock || { "OS": 0 }, 0);
+                stockMap[targetSize] = (parseInt(stockMap[targetSize] || 0, 10)) + 1;
+                const updatedStatus = itemData.status === "VANGUARD" ? "VANGUARD" : "IN";
+
+                restoredItemId = issueData.supplyItemId;
+                latestStock = stockMap;
+                latestStatus = updatedStatus;
+
+                transaction.update(itemRef, {
+                    stock: stockMap,
+                    status: updatedStatus
+                });
+            }
+        }
+
+        transaction.update(issueRef, {
+            status: "CANCELED",
+            canceledAt: serverTimestamp()
+        });
+    });
+
+    if (restoredItemId && latestStock) {
+        patchSupplyCacheItem(restoredItemId, (existing) => ({
+            ...existing,
+            stock: latestStock,
+            status: latestStatus,
+            totalQuantity: getTotalQuantity(latestStock)
+        }));
+    }
+}
+
+export async function getAllPendingRequests() {
+    try {
+        const q = query(issuesRef, where("status", "==", "REQUESTED"));
+        const snapshot = await getDocs(q);
+        return snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (err) {
+        console.warn("Error fetching pending requests:", err);
+        return [];
+    }
+}
+
 export async function getAllIssuedEquipment() {
     try {
         const q = query(issuesRef, where("status", "==", "ISSUED"));
@@ -234,154 +606,84 @@ export async function getAllIssuedEquipment() {
 }
 
 /**
- * READ MEMBER ISSUED EQUIPMENT: Fetches active items issued to a specific member.
+ * SINGLE `or()` QUERY FOR MEMBER ISSUED ITEMS (Halves Firestore reads vs. 2 separate queries).
  */
 export async function getIssuedItemsForMember(userUid, userEmail = '') {
     const cleanEmail = (userEmail || '').toLowerCase().trim();
-    const issuedItems = [];
+    const conditions = [];
+    if (userUid) conditions.push(where("issuedToUid", "==", userUid));
+    if (cleanEmail) conditions.push(where("issuedToEmail", "==", cleanEmail));
+    if (conditions.length === 0) return [];
 
     try {
-        const qUid = query(issuesRef, where("issuedToUid", "==", userUid), where("status", "==", "ISSUED"));
-        const snapUid = await getDocs(qUid);
-        snapUid.docs.forEach(d => issuedItems.push({ id: d.id, ...d.data() }));
-
-        if (issuedItems.length === 0 && cleanEmail) {
-            const qEmail = query(issuesRef, where("issuedToEmail", "==", cleanEmail), where("status", "==", "ISSUED"));
-            const snapEmail = await getDocs(qEmail);
-            snapEmail.docs.forEach(d => issuedItems.push({ id: d.id, ...d.data() }));
-        }
+        const q = query(issuesRef, and(where("status", "==", "ISSUED"), or(...conditions)));
+        const snap = await getDocs(q);
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (err) {
         console.warn("Error querying 'issues' collection for member:", err);
+        return [];
     }
-
-    return issuedItems;
 }
 
-/**
- * CHECK-IN ITEM: 
- * Returns gear from a member back to available closet stock.
- * 1. Increments target size stock in `supply`.
- * 2. Marks the `issues` ledger document as "RETURNED".
- */
-export async function checkinSupplyItem(issueRecordId, itemId, returnedSize = "OS") {
-    // 1. Close out issue record in `issues`
-    if (issueRecordId) {
-        try {
-            const issueDocRef = doc(db, "issues", issueRecordId);
-            await updateDoc(issueDocRef, {
+export async function checkinSupplyItem(issueRecordId, itemId, returnedSize = "OS", returnedQty = 1) {
+    const parsedQty = parseInt(returnedQty, 10);
+    const qtyToRestore = isNaN(parsedQty) ? 1 : Math.max(0, parsedQty);
+    const targetSize = normalizeSizeKey(returnedSize);
+    let restoredItemId = null;
+    let latestStock = null;
+    let latestStatus = null;
+
+    await runTransaction(db, async (transaction) => {
+        let issueDocRef = null;
+        let issueDoc = null;
+        if (issueRecordId) {
+            issueDocRef = doc(db, "issues", issueRecordId);
+            issueDoc = await transaction.get(issueDocRef);
+        }
+
+        const resolvedItemId = itemId || (issueDoc?.exists() ? issueDoc.data().supplyItemId : null);
+
+        let itemRef = null;
+        let itemDoc = null;
+        if (resolvedItemId) {
+            itemRef = doc(db, "supply", resolvedItemId);
+            itemDoc = await transaction.get(itemRef);
+        }
+
+        if (issueDocRef && issueDoc?.exists()) {
+            transaction.update(issueDocRef, {
                 status: "RETURNED",
                 returnedAt: serverTimestamp()
             });
-        } catch (err) {
-            console.warn("Could not update issue ledger entry:", err);
         }
-    }
 
-    // 2. Restore 1 unit to target size in `supply`
-    if (itemId) {
-        const itemRef = doc(db, "supply", itemId);
-        const itemDoc = await getDoc(itemRef);
-
-        if (itemDoc.exists()) {
+        if (itemRef && itemDoc?.exists()) {
             const itemData = itemDoc.data();
-            const stockMap = { ...(itemData.stock || { "OS": 0 }) };
-            const targetSize = (returnedSize || "OS").toUpperCase().trim();
+            const stockMap = parseStock(itemData.stock || { "OS": 0 }, 0);
+            stockMap[targetSize] = (parseInt(stockMap[targetSize] || 0, 10)) + qtyToRestore;
+            const updatedStatus = itemData.status === "VANGUARD" ? "VANGUARD" : "IN";
 
-            const currentQty = parseInt(stockMap[targetSize] || 0, 10);
-            stockMap[targetSize] = currentQty + 1;
+            restoredItemId = resolvedItemId;
+            latestStock = stockMap;
+            latestStatus = updatedStatus;
 
-            await updateDoc(itemRef, {
+            transaction.update(itemRef, {
                 stock: stockMap,
-                status: itemData.status === "VANGUARD" ? "VANGUARD" : "IN"
+                status: updatedStatus
             });
         }
-    }
-}
-
-/* ==========================================================================
-   ORDER REQUEST WORKFLOW (Pending Requests before Handout)
-   ========================================================================== */
-
-/**
- * MEMBER REQUESTS ITEM: Reserves stock and creates pending request state on item.
- */
-export async function requestSupplyItem(itemId, memberData, selectedSize = "OS") {
-    const itemRef = doc(db, "supply", itemId);
-    const itemDoc = await getDoc(itemRef);
-
-    if (!itemDoc.exists()) throw new Error("Item does not exist.");
-
-    const itemData = itemDoc.data();
-    const stockMap = { ...(itemData.stock || { "OS": 1 }) };
-    const targetSize = (selectedSize || "OS").toUpperCase().trim();
-
-    const currentQty = parseInt(stockMap[targetSize] || 0, 10);
-    if (currentQty <= 0) {
-        throw new Error(`Size "${targetSize}" is out of stock for "${itemData.title}".`);
-    }
-
-    stockMap[targetSize] = currentQty - 1;
-
-    await updateDoc(itemRef, {
-        stock: stockMap,
-        status: "REQUESTED",
-        requestedByUid: memberData.uid || null,
-        requestedByEmail: memberData.email ? memberData.email.toLowerCase().trim() : null,
-        requestedByName: memberData.fullName || memberData.displayName || "Member",
-        requestedPhone: memberData.phone || "",
-        requestedSize: targetSize,
-        requestedAt: serverTimestamp()
-    });
-}
-
-/**
- * CONFIRM PENDING REQUEST: Handout pending request and log to `issues` ledger.
- */
-export async function issueSupplyItem(itemId) {
-    const itemRef = doc(db, "supply", itemId);
-    const itemDoc = await getDoc(itemRef);
-
-    if (!itemDoc.exists()) throw new Error("Item does not exist.");
-
-    const itemData = itemDoc.data();
-    const totalRemaining = getTotalQuantity(itemData.stock || {});
-
-    // Clear pending request status on main item
-    await updateDoc(itemRef, {
-        status: totalRemaining > 0 ? "IN" : "OUT",
-        lastIssuedToUid: itemData.requestedByUid || null,
-        lastIssuedToEmail: itemData.requestedByEmail || null,
-        lastIssuedToName: itemData.requestedByName || "Member",
-        lastIssuedDate: serverTimestamp(),
-        requestedByUid: null,
-        requestedByEmail: null,
-        requestedByName: null,
-        requestedPhone: null,
-        requestedSize: null,
-        requestedAt: null
     });
 
-    // Log to `issues` ledger
-    try {
-        await addDoc(issuesRef, {
-            supplyItemId: itemId,
-            locationCode: itemData.locationCode || "",
-            title: itemData.title || "Untitled Item",
-            size: itemData.requestedSize || "OS",
-            issuedToUid: itemData.requestedByUid || null,
-            issuedToEmail: itemData.requestedByEmail || null,
-            issuedToName: itemData.requestedByName || "Member",
-            status: "ISSUED",
-            issuedAt: serverTimestamp()
-        });
-    } catch (err) {
-        console.warn("Could not log to 'issues' collection:", err);
+    if (restoredItemId && latestStock) {
+        patchSupplyCacheItem(restoredItemId, (existing) => ({
+            ...existing,
+            stock: latestStock,
+            status: latestStatus,
+            totalQuantity: getTotalQuantity(latestStock)
+        }));
     }
 }
 
-/**
- * SET VANGUARD STATUS
- */
 export async function setAsVanguardItem(itemId, vanguardUrl) {
     const itemRef = doc(db, "supply", itemId);
     await updateDoc(itemRef, {
@@ -389,11 +691,29 @@ export async function setAsVanguardItem(itemId, vanguardUrl) {
         stock: { "OS": 0 },
         vanguardUrl: vanguardUrl || "https://www.vanguardmil.com"
     });
+    patchSupplyCacheItem(itemId, (existing) => ({
+        ...existing,
+        status: "VANGUARD",
+        stock: { "OS": 0 },
+        totalQuantity: 0,
+        vanguardUrl: vanguardUrl || "https://www.vanguardmil.com"
+    }));
 }
 
-/* ==========================================================================
-   USER ACCOUNT & ROLE MANAGEMENT
-   ========================================================================== */
+/* --- USER ACCOUNT & ROLE MANAGEMENT --- */
+
+export async function createDirectoryMember(memberData) {
+    const cleanEmail = (memberData.email || '').trim().toLowerCase();
+    const res = await addDoc(usersRef, {
+        fullName: (memberData.fullName || '').trim(),
+        email: cleanEmail,
+        phone: (memberData.phone || '').trim(),
+        role: memberData.role || "member",
+        createdAt: serverTimestamp()
+    });
+    try { sessionStorage.removeItem(USERS_CACHE_KEY); } catch { /* ignore */ }
+    return res;
+}
 
 export async function registerUserAccount(email, password, fullName, phone) {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -403,6 +723,7 @@ export async function registerUserAccount(email, password, fullName, phone) {
 
     let existingDocId = null;
     let existingRole = "member";
+    let existingName = null;
 
     const qEmail = query(usersRef, where("email", "==", cleanEmail));
     const snapEmail = await getDocs(qEmail);
@@ -410,18 +731,20 @@ export async function registerUserAccount(email, password, fullName, phone) {
     if (!snapEmail.empty) {
         existingDocId = snapEmail.docs[0].id;
         existingRole = snapEmail.docs[0].data().role || "member";
+        existingName = snapEmail.docs[0].data().fullName;
     } else if (cleanPhone) {
         const qPhone = query(usersRef, where("phone", "==", cleanPhone));
         const snapPhone = await getDocs(qPhone);
         if (!snapPhone.empty) {
             existingDocId = snapPhone.docs[0].id;
             existingRole = snapPhone.docs[0].data().role || "member";
+            existingName = snapPhone.docs[0].data().fullName;
         }
     }
 
     await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
-        fullName: fullName || (snapEmail.docs[0]?.data().fullName) || "Member",
+        fullName: fullName || existingName || "Member",
         email: cleanEmail,
         phone: cleanPhone,
         role: existingRole,
@@ -429,9 +752,14 @@ export async function registerUserAccount(email, password, fullName, phone) {
     });
 
     if (existingDocId && existingDocId !== user.uid) {
-        await deleteDoc(doc(db, "users", existingDocId));
+        try {
+            await deleteDoc(doc(db, "users", existingDocId));
+        } catch (err) {
+            console.warn("Could not remove pre-created user placeholder:", err);
+        }
     }
 
+    try { sessionStorage.removeItem(USERS_CACHE_KEY); } catch { /* ignore */ }
     return user;
 }
 
@@ -441,6 +769,9 @@ export async function resetUserPassword(email) {
     await sendPasswordResetEmail(auth, cleanEmail);
 }
 
+/**
+ * INDEXED LOOKUP FOR EMAIL CORRECTION (Avoids full `users` collection scan).
+ */
 export async function correctUserEmail(identifier, password, newEmail) {
     const cleanIdentifier = (identifier || '').trim();
     const cleanNewEmail = (newEmail || '').trim().toLowerCase();
@@ -450,26 +781,28 @@ export async function correctUserEmail(identifier, password, newEmail) {
         throw new Error("All fields are required.");
     }
 
-    const snapshot = await getDocs(usersRef);
-    const matchingDoc = snapshot.docs.find(d => {
-        const data = d.data();
-        const nameMatch = data.fullName && data.fullName.toLowerCase() === cleanIdentifier.toLowerCase();
-        const userCleanPhone = (data.phone || '').replace(/\D/g, '');
-        const phoneMatch = cleanPhone.length >= 7 && userCleanPhone === cleanPhone;
-        return nameMatch || phoneMatch;
-    });
+    let matchingDoc = null;
+
+    // 1. Targeted query by exact fullName
+    const snapName = await getDocs(query(usersRef, where("fullName", "==", cleanIdentifier)));
+    if (!snapName.empty) {
+        matchingDoc = snapName.docs[0];
+    } else if (cleanPhone.length >= 7) {
+        // 2. Targeted query by phone
+        const snapPhone = await getDocs(query(usersRef, where("phone", "==", cleanIdentifier)));
+        if (!snapPhone.empty) matchingDoc = snapPhone.docs[0];
+    }
 
     if (!matchingDoc) {
-        throw new Error("No account found matching that name or phone number.");
+        throw new Error("No account found matching that exact full name or phone number.");
     }
 
     const userData = matchingDoc.data();
     const oldEmail = userData.email;
 
-    let userCredential;
     try {
-        userCredential = await signInWithEmailAndPassword(auth, oldEmail, password);
-    } catch (err) {
+        await signInWithEmailAndPassword(auth, oldEmail, password);
+    } catch {
         throw new Error("Incorrect password for this account.");
     }
 
@@ -483,8 +816,15 @@ export async function correctUserEmail(identifier, password, newEmail) {
         updatedAt: serverTimestamp()
     });
 
-    await deleteDoc(doc(db, "users", matchingDoc.id));
+    if (matchingDoc.id !== newUid) {
+        try {
+            await deleteDoc(doc(db, "users", matchingDoc.id));
+        } catch (err) {
+            console.warn("Could not delete old user doc during email update:", err);
+        }
+    }
 
+    try { sessionStorage.removeItem(USERS_CACHE_KEY); } catch { /* ignore */ }
     return cleanNewEmail;
 }
 
@@ -493,6 +833,12 @@ export function loginUserAccount(email, password) {
 }
 
 export function logoutUserAccount() {
+    try {
+        Object.keys(sessionStorage).forEach(k => {
+            if (k.startsWith(PROFILE_CACHE_PREFIX)) sessionStorage.removeItem(k);
+        });
+        sessionStorage.removeItem(USERS_CACHE_KEY);
+    } catch { /* ignore */ }
     return signOut(auth);
 }
 
@@ -500,20 +846,103 @@ export function listenToAuthState(callback) {
     return onAuthStateChanged(auth, callback);
 }
 
-export async function getUserProfile(uid) {
+export async function getUserProfile(uid, forceRefresh = false) {
+    if (!uid) return null;
+    const cacheKey = `${PROFILE_CACHE_PREFIX}${uid}`;
+
+    if (!forceRefresh) {
+        try {
+            const raw = sessionStorage.getItem(cacheKey);
+            if (raw) {
+                const cached = JSON.parse(raw);
+                if (cached && (Date.now() - cached.timestamp) < PROFILE_CACHE_TTL_MS) {
+                    return cached.profile;
+                }
+            }
+        } catch { /* ignore */ }
+    }
+
     try {
         const userDoc = await getDoc(doc(db, "users", uid));
-        return userDoc.exists() ? userDoc.data() : null;
-    } catch (err) {
+        const profile = userDoc.exists() ? userDoc.data() : null;
+        if (profile) {
+            try {
+                sessionStorage.setItem(cacheKey, JSON.stringify({ timestamp: Date.now(), profile }));
+            } catch { /* ignore */ }
+        }
+        return profile;
+    } catch {
         return null;
     }
 }
 
-export async function getAllUsers() {
-    const snapshot = await getDocs(usersRef);
-    return snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+export async function getAllUsers(forceRefresh = false) {
+    if (!forceRefresh) {
+        try {
+            const raw = sessionStorage.getItem(USERS_CACHE_KEY);
+            if (raw) {
+                const cached = JSON.parse(raw);
+                if (cached && Array.isArray(cached.users) && (Date.now() - cached.timestamp) < PROFILE_CACHE_TTL_MS) {
+                    return cached.users;
+                }
+            }
+        } catch { /* ignore */ }
+
+        if (inflightUsersPromise) return inflightUsersPromise;
+    }
+
+    inflightUsersPromise = getDocs(usersRef)
+        .then(snapshot => {
+            const users = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            try {
+                sessionStorage.setItem(USERS_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), users }));
+            } catch { /* ignore */ }
+            return users;
+        })
+        .finally(() => {
+            inflightUsersPromise = null;
+        });
+
+    return inflightUsersPromise;
 }
 
 export async function updateUserRoleInDB(targetUid, newRole) {
     await updateDoc(doc(db, "users", targetUid), { role: newRole });
+    try {
+        sessionStorage.removeItem(`${PROFILE_CACHE_PREFIX}${targetUid}`);
+        sessionStorage.removeItem(USERS_CACHE_KEY);
+    } catch { /* ignore */ }
+}
+
+/**
+ * SINGLE `or()` QUERY FOR MEMBER PENDING REQUESTS.
+ */
+export async function getPendingRequestsForMember(userUid, userEmail = '') {
+    const cleanEmail = (userEmail || '').toLowerCase().trim();
+    const conditions = [];
+    if (userUid) conditions.push(where("issuedToUid", "==", userUid));
+    if (cleanEmail) conditions.push(where("issuedToEmail", "==", cleanEmail));
+    if (conditions.length === 0) return [];
+
+    try {
+        const q = query(issuesRef, and(where("status", "==", "REQUESTED"), or(...conditions)));
+        const snap = await getDocs(q);
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (err) {
+        console.warn("Error querying pending requests for member:", err);
+        return [];
+    }
+}
+
+export async function updateUserProfileInDB(uid, updates) {
+    const cleanPayload = {};
+    if (updates.fullName !== undefined) cleanPayload.fullName = updates.fullName.trim();
+    if (updates.phone !== undefined) cleanPayload.phone = updates.phone.trim();
+    cleanPayload.updatedAt = serverTimestamp();
+
+    await updateDoc(doc(db, "users", uid), cleanPayload);
+    try {
+        sessionStorage.removeItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+        sessionStorage.removeItem(USERS_CACHE_KEY);
+    } catch { /* ignore */ }
 }

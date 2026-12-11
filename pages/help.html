@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0f172a">
+    <title>EquipShare | Interactive Work-Along Training</title>
+    <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/pages.css">
+
+    <script type="module" src="/js/components.js"></script>
+</head>
+
+<body>
+
+    <app-header></app-header>
+
+    <main class="page-container">
+        <!-- HERO BANNER -->
+        <section class="hero-banner" style="--hero-bg: url('/assets/Snow.jpg');">
+            <div>
+                <h1 class="hero-banner__title">Interactive Work-Along Training</h1>
+                <p class="hero-banner__subtitle">
+                    Practice member sign-up, supply inventory management, and member role editing inside an isolated training sandbox.
+                </p>
+            </div>
+        </section>
+
+        <!-- INTERACTIVE MISSION TRACKER -->
+        <div class="card" style="padding:1.25rem;">
+            <div class="section-header">
+                <h2 class="section-header__title">
+                    <i class="fa-solid fa-list-check"></i> Work-Along Missions (<span id="mission-progress-count">0</span>/8 Complete)
+                </h2>
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <span id="mission-complete-badge" class="badge badge--neutral">Complete each task inside the sandbox</span>
+                    <button type="button" id="btn-reset-training" class="btn btn--neu">
+                        <i class="fa-solid fa-rotate-left"></i> Reset Sandbox
+                    </button>
+                </div>
+            </div>
+
+            <div id="training-missions-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(15.5rem, 1fr)); gap:0.65rem; margin-top:0.75rem;"></div>
+        </div>
+
+        <!-- =========================================================
+             ISOLATED TRAINING SANDBOX CONTAINER (CLEARLY BOUNDED)
+             ========================================================= -->
+        <div style="border: 2px dashed #f59e0b; border-radius: 1rem; overflow: hidden; background: rgba(245, 158, 11, 0.03); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.08);">
+
+            <!-- SANDBOX IDENTIFIER RIBBON -->
+            <div style="background: #f59e0b; color: #0f172a; padding: 0.45rem 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;">
+                <span>
+                    <i class="fa-solid fa-flask"></i> Training Simulation Environment — Practice
+                </span>
+                <div style="display:flex; align-items:center; gap:0.4rem;">
+                    <label for="sim-role-switcher" style="font-size:0.6875rem; font-weight:700;">Preview As:</label>
+                    <select id="sim-role-switcher" style="padding:0.2rem 0.5rem; border-radius:0.375rem; border:1px solid rgba(15,23,42,0.3); font-size:0.75rem; font-weight:700; background:#ffffff; color:#0f172a;">
+                        <option value="supply_officer" selected>Senior Supply Officer</option>
+                        <option value="cadet_supply_officer">Cadet Supply Officer</option>
+                        <option value="squadron_commander">Squadron Commander</option>
+                        <option value="member">Regular Member (Cadet)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- FAKE APP HEADER (MIRRORS AppHeader.js ROLE-AWARE NAVIGATION) -->
+            <header class="site-header" style="position:relative; z-index:1;">
+                <div class="site-header__inner">
+                    <div class="site-header__bar">
+                        <a href="#sandbox-top" onclick="return false;" class="site-brand">
+                            <img src="/assets/WI055 White Emblem.png" alt="Training Logo" class="site-brand__logo">
+                            <div>
+                                <span class="site-brand__title">EQUIP<span>SHARE</span> <small style="font-size:0.625rem; background:#f59e0b; color:#0f172a; padding:0.1rem 0.35rem; border-radius:0.25rem; vertical-align:middle;">DEMO</small></span>
+                                <span class="site-brand__subtitle">Simulated Navigation Header</span>
+                            </div>
+                        </a>
+
+                        <nav class="site-nav" aria-label="Simulated navigation" id="fake-header-nav"></nav>
+
+                        <div class="site-actions">
+                            <div id="fake-header-req-slot"></div>
+
+                            <button type="button" id="fake-btn-cart" class="header-icon-btn" title="Simulated Cart">
+                                <i class="fa-solid fa-basket-shopping"></i>
+                                <span id="fake-cart-badge" class="header-badge header-badge--brand">0</span>
+                            </button>
+
+                            <div id="fake-user-nav" class="header-user-slot"></div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- SANDBOX BODY -->
+            <div style="padding: 1.25rem;" class="space-y-4">
+
+                <!-- SANDBOX VIEW TABS -->
+                <div class="card toolbar" style="justify-content:space-between;">
+                    <div class="segmented-tabs">
+                        <button type="button" id="tab-workalong-supply" class="segmented-tabs__btn is-active">
+                            <i class="fa-solid fa-boxes-stacked"></i> Supply Console
+                        </button>
+                        <button type="button" id="tab-workalong-members" class="segmented-tabs__btn">
+                            <i class="fa-solid fa-users"></i> Members &amp; Roles
+                        </button>
+                        <button type="button" id="tab-workalong-signup" class="segmented-tabs__btn">
+                            <i class="fa-solid fa-user-plus"></i> Member Sign-Up
+                        </button>
+                    </div>
+                </div>
+
+                <!-- =========================================================
+                     PANEL 1: SUPPLY CONSOLE WORK-ALONG
+                     ========================================================= -->
+                <section id="panel-workalong-supply" class="space-y-4">
+                    <div class="card toolbar">
+                        <div class="search-field">
+                            <i class="fa-solid fa-magnifying-glass search-field__icon"></i>
+                            <input type="text" id="demo-admin-search" placeholder="Search tag, title, category..." class="form-input search-field__input">
+                        </div>
+
+                        <div class="toolbar__actions">
+                            <select id="demo-admin-status" class="form-select filter-select">
+                                <option value="ALL">All Items</option>
+                                <option value="IN">In Stock</option>
+                                <option value="OUT">Out of Supply</option>
+                            </select>
+
+                            <button type="button" id="demo-btn-open-bulk" class="btn btn--indigo">
+                                <i class="fa-solid fa-file-import"></i> Bulk Edits
+                            </button>
+                            <button type="button" id="demo-btn-add-item" class="btn btn--primary">
+                                <i class="fa-solid fa-plus"></i> New Item
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- PENDING MEMBER REQUESTS QUEUE -->
+                    <div class="card">
+                        <div class="section-header">
+                            <h3 class="section-header__title">
+                                <i class="fa-solid fa-clock"></i> Pending Requests (Practice Queue)
+                            </h3>
+                        </div>
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Tag</th>
+                                        <th>Item</th>
+                                        <th>Requested By</th>
+                                        <th>Requested Size</th>
+                                        <th style="text-align:right;">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="demo-pending-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- INVENTORY MASTER TABLE -->
+                    <div class="table-wrap">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width:3rem;">Image</th>
+                                        <th>Tag</th>
+                                        <th>Area</th>
+                                        <th>Item</th>
+                                        <th>Sizes / Stock</th>
+                                        <th>Status</th>
+                                        <th style="text-align:right;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="demo-admin-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     PANEL 2: MEMBERS & ROLES DIRECTORY WORK-ALONG
+                     ========================================================= -->
+                <section id="panel-workalong-members" class="is-hidden space-y-4">
+                    <div class="card toolbar">
+                        <div>
+                            <h3 class="section-header__title">Simulated Members &amp; Access Directory</h3>
+                            <p class="toolbar__subtitle">Practice adding a pre-registered directory member, editing contact details, or promoting a cadet's role.</p>
+                        </div>
+
+                        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                            <div class="segmented-tabs">
+                                <button type="button" id="demo-btn-sub-roster" class="segmented-tabs__btn is-active">
+                                    <i class="fa-solid fa-id-card"></i> Member Cards
+                                </button>
+                                <button type="button" id="demo-btn-sub-roles" class="segmented-tabs__btn">
+                                    <i class="fa-solid fa-user-shield"></i> Roles Table
+                                </button>
+                            </div>
+                            <button type="button" id="demo-btn-add-member" class="btn btn--primary">
+                                <i class="fa-solid fa-user-plus"></i> Add Member
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SUBVIEW A: MEMBER ROSTER CARDS -->
+                    <div id="demo-members-grid" class="grid-3"></div>
+
+                    <!-- SUBVIEW B: ROLES & PRIVILEGE TABLE -->
+                    <div id="demo-roles-wrap" class="table-wrap is-hidden">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Member Name</th>
+                                        <th>Email</th>
+                                        <th>Phone</th>
+                                        <th>Role</th>
+                                        <th style="text-align:right;">Edit</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="demo-roles-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     PANEL 3: MEMBER SIGN-UP WORK-ALONG
+                     ========================================================= -->
+                <section id="panel-workalong-signup" class="is-hidden space-y-4">
+                    <div class="card" style="padding:1.5rem;">
+                        <div class="section-header">
+                            <h3 class="section-header__title">
+                                <i class="fa-solid fa-user-check"></i> Practice Registration (Adds Member to Sandbox Roster)
+                            </h3>
+                            <button type="button" id="btn-autofill-member" class="btn btn--neu">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill Lorem Cadet
+                            </button>
+                        </div>
+
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(18rem, 1fr)); gap:1.5rem; margin-top:1rem;">
+                            <form id="demo-member-form" class="space-y-3">
+                                <div class="form-group">
+                                    <label class="form-label">Full Name *</label>
+                                    <input type="text" id="demo-m-name" class="form-input" placeholder="C/Amn Lorem Ipsum" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Squadron Email *</label>
+                                    <input type="email" id="demo-m-email" class="form-input" placeholder="lorem.ipsum@wi055-demo.org" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Phone Number</label>
+                                    <input type="tel" id="demo-m-phone" class="form-input" placeholder="(920) 555-0199">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Password *</label>
+                                    <input type="password" id="demo-m-pass" class="form-input" placeholder="••••••••" required>
+                                </div>
+                                <button type="submit" class="btn btn--primary" style="width:100%;">
+                                    <i class="fa-solid fa-check"></i> Complete Practice Sign-Up
+                                </button>
+                            </form>
+
+                            <div class="well" id="demo-member-result" style="display:flex; flex-direction:column; justify-content:center;">
+                                <p style="font-size:0.875rem; color:var(--text-muted); margin:0;">
+                                    Submit this practice registration form to create a simulated cadet profile—then switch to the <strong>Members &amp; Roles</strong> tab to see them appear in the roster!
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- =========================================================
+         CLONED ITEM MODAL (ADD & EDIT)
+         ========================================================= -->
+    <div id="demo-item-modal" class="modal-backdrop is-hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <div>
+                    <h3 id="demo-modal-title" class="section-header__title">Edit Item</h3>
+                    <p class="toolbar__subtitle">Training Sandbox — Changes stay inside this practice page</p>
+                </div>
+                <button type="button" id="demo-close-item-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <form id="demo-item-form" class="modal-body">
+                <input type="hidden" id="demo-form-id">
+
+                <div class="form-group">
+                    <label class="form-label">Title *</label>
+                    <input type="text" id="demo-form-title" required class="form-input">
+                </div>
+
+                <div class="grid-3">
+                    <div class="form-group">
+                        <label class="form-label">Tag (AA-00) *</label>
+                        <input type="text" id="demo-form-tag" required class="form-input font-mono">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Area</label>
+                        <input type="text" id="demo-form-area" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Value ($)</label>
+                        <input type="number" step="0.01" id="demo-form-price" class="form-input">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Categories</label>
+                    <div id="demo-form-cats" class="pill-group"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Sizes &amp; Stock</label>
+                    <div id="demo-size-rows"></div>
+                    <button type="button" id="demo-add-size-row" class="btn btn--neu" style="align-self:flex-start;">
+                        <i class="fa-solid fa-plus"></i> Add Row
+                    </button>
+                </div>
+
+                <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.75rem; cursor:pointer;">
+                    <input type="checkbox" id="demo-form-hide">
+                    <span>Hide from catalog (Internal squadron asset only)</span>
+                </label>
+
+                <div class="modal-footer" style="padding:0.75rem 0 0; justify-content:flex-end;">
+                    <button type="button" id="demo-cancel-item-modal" class="btn btn--neu">Cancel</button>
+                    <button type="submit" class="btn btn--primary">Save Practice Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         CLONED BULK SPREADSHEET MODAL (WITH SAFETY LOCK)
+         ========================================================= -->
+    <div id="demo-bulk-modal" class="modal-backdrop is-hidden">
+        <div class="modal-dialog" style="max-width:64rem;">
+            <div class="modal-header">
+                <h3 class="section-header__title"><i class="fa-solid fa-table"></i> Bulk Inventory Editor (Practice Sandbox)</h3>
+                <button type="button" id="demo-close-bulk-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="notice-amber" style="display:flex; flex-direction:column; gap:0.65rem;">
+                    <div>
+                        <strong><i class="fa-solid fa-triangle-exclamation"></i> Warning: Direct Inventory Editor</strong><br>
+                        In the live Supply Console, editing here overwrites live Firestore inventory records. Practice unlocking and editing cells below.
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+                        <span id="demo-bulk-lock-badge" class="badge badge--low">
+                            <i class="fa-solid fa-lock"></i> Editor Locked
+                        </span>
+                        <button type="button" id="demo-btn-unlock-bulk" class="btn btn--amber">
+                            <i class="fa-solid fa-unlock-keyhole"></i> I Understand — Unlock Editor
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <div class="table-scroll" style="max-height:18rem;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:5.5rem;">Tag</th>
+                                    <th style="width:8rem;">Area</th>
+                                    <th>Title</th>
+                                    <th style="width:8.5rem;">Categories</th>
+                                    <th style="width:5rem;">Price ($)</th>
+                                    <th style="min-width:11rem;">Stock</th>
+                                    <th style="width:3.5rem; text-align:center;">Hide</th>
+                                </tr>
+                            </thead>
+                            <tbody id="demo-bulk-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="demo-cancel-bulk-modal" class="btn btn--neu">Cancel</button>
+                <button type="button" id="demo-save-bulk-modal" disabled class="btn btn--indigo">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> Save All Changes
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         CLONED ADD / EDIT MEMBER MODAL
+         ========================================================= -->
+    <div id="demo-member-modal" class="modal-backdrop is-hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 id="demo-member-modal-title" class="section-header__title">Edit Simulated Member</h3>
+                <button type="button" id="demo-close-member-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <form id="demo-edit-member-form" class="modal-body">
+                <input type="hidden" id="demo-edit-m-id">
+                <div class="form-group">
+                    <label class="form-label">Full Name *</label>
+                    <input type="text" id="demo-edit-m-name" required class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email Address *</label>
+                    <input type="email" id="demo-edit-m-email" required class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Phone Number</label>
+                    <input type="tel" id="demo-edit-m-phone" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Assigned Role</label>
+                    <select id="demo-edit-m-role" class="form-select">
+                        <option value="member">Member / Cadet</option>
+                        <option value="cadet_supply_officer">Cadet Supply Officer</option>
+                        <option value="supply_officer">Senior Supply Officer</option>
+                        <option value="cadet_commander">Cadet Commander</option>
+                        <option value="squadron_commander">Squadron Commander</option>
+                    </select>
+                </div>
+
+                <div class="modal-footer" style="padding:0; border:none;">
+                    <button type="button" id="demo-cancel-member-modal" class="btn btn--neu">Cancel</button>
+                    <button type="submit" class="btn btn--primary">Save Member</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <app-footer></app-footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const FALLBACK_IMG = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Roundel_of_United_States_%281941%29_%E2%80%93_Civil_Air_Patrol.svg/250px-Roundel_of_United_States_%281941%29_%E2%80%93_Civil_Air_Patrol.svg.png';
+            const CATEGORIES = ["ABU", "OCP", "Blues", "Insignia", "Outerwear", "Headwear", "Equipment", "General"];
+
+            const INITIAL_SUPPLY = [
+                {
+                    id: "lorem_1",
+                    locationCode: "AB-01",
+                    location: "Rack Lorem 1",
+                    title: "Lorem Ipsum ABU Utility Coat - Male",
+                    categories: ["ABU"],
+                    price: 58.00,
+                    status: "IN",
+                    hideFromCatalog: false,
+                    stock: { "38R": 3, "40R": 2, "42L": 0 }
+                },
+                {
+                    id: "lorem_2",
+                    locationCode: "BL-04",
+                    location: "Closet Dolor B",
+                    title: "Dolor Sit Short Sleeve Blues Shirt",
+                    categories: ["Blues"],
+                    price: 34.50,
+                    status: "IN",
+                    hideFromCatalog: false,
+                    stock: { "15 / 32-33": 4, "16 / 34-35": 1 }
+                },
+                {
+                    id: "lorem_3",
+                    locationCode: "EQ-09",
+                    location: "Bin Amet 3",
+                    title: "Consectetur 24-Hour Field Pack",
+                    categories: ["Equipment"],
+                    price: 75.00,
+                    status: "IN",
+                    hideFromCatalog: true,
+                    stock: { "OS": 2 }
+                }
+            ];
+
+            const INITIAL_PENDING = [
+                {
+                    id: "req_1",
+                    locationCode: "AB-01",
+                    title: "Lorem Ipsum ABU Utility Coat - Male",
+                    issuedToName: "C/A1C Ipsum Dolor",
+                    issuedToEmail: "ipsum.dolor@wi055-demo.org",
+                    size: "38R"
+                }
+            ];
+
+            const INITIAL_MEMBERS = [
+                {
+                    id: "mem_1",
+                    fullName: "C/A1C Ipsum Dolor",
+                    email: "ipsum.dolor@wi055-demo.org",
+                    phone: "(920) 555-0101",
+                    role: "member",
+                    issued: [{ title: "ABU Trousers", size: "32R", price: 42.00 }]
+                },
+                {
+                    id: "mem_2",
+                    fullName: "C/2d Lt Amet Consectetur",
+                    email: "amet.consectetur@wi055-demo.org",
+                    phone: "(920) 555-0102",
+                    role: "cadet_supply_officer",
+                    issued: []
+                },
+                {
+                    id: "mem_3",
+                    fullName: "Maj Lorem Adipiscing",
+                    email: "lorem.adipiscing@wi055-demo.org",
+                    phone: "(920) 555-0103",
+                    role: "squadron_commander",
+                    issued: [{ title: "Service Dress Coat", size: "40R", price: 145.00 }]
+                }
+            ];
+
+            let demoSupply = JSON.parse(JSON.stringify(INITIAL_SUPPLY));
+            let demoPending = JSON.parse(JSON.stringify(INITIAL_PENDING));
+            let demoMembers = JSON.parse(JSON.stringify(INITIAL_MEMBERS));
+            let simulatedRole = 'supply_officer';
+            let bulkLocked = true;
+
+            const missions = {
+                handout: { label: "Hand out a Pending Request", done: false },
+                stock: { label: "Adjust a size count with + or -", done: false },
+                visibility: { label: "Toggle catalog visibility (Eye icon)", done: false },
+                edit: { label: "Edit & save an existing item", done: false },
+                create: { label: "Create a New Item with tag AA-00", done: false },
+                bulk: { label: "Unlock & save in Bulk Edits", done: false },
+                memberEdit: { label: "Edit a member or change their role", done: false },
+                headerRole: { label: "Switch Preview Header Role at top of box", done: false }
+            };
+
+            function completeMission(key) {
+                if (missions[key] && !missions[key].done) {
+                    missions[key].done = true;
+                    renderMissions();
+                }
+            }
+
+            function renderMissions() {
+                const grid = document.getElementById('training-missions-grid');
+                const entries = Object.values(missions);
+                const doneCount = entries.filter(m => m.done).length;
+
+                document.getElementById('mission-progress-count').textContent = doneCount;
+                const badge = document.getElementById('mission-complete-badge');
+                if (doneCount === entries.length) {
+                    badge.className = 'badge badge--in';
+                    badge.innerHTML = `<i class="fa-solid fa-trophy"></i> All 8 Missions Complete!`;
+                } else {
+                    badge.className = 'badge badge--neutral';
+                    badge.textContent = `${entries.length - doneCount} remaining`;
+                }
+
+                grid.innerHTML = entries.map(m => `
+                    <div class="well" style="display:flex; align-items:center; gap:0.5rem; padding:0.6rem 0.75rem; ${m.done ? 'border-color:#16a34a;' : ''}">
+                        <i class="fa-solid ${m.done ? 'fa-circle-check' : 'fa-circle'}" style="color:${m.done ? '#16a34a' : 'var(--text-subtle)'};"></i>
+                        <span style="font-size:0.75rem; font-weight:600; ${m.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${m.label}</span>
+                    </div>
+                `).join('');
+            }
+
+            /* --- FAKE ROLE-AWARE HEADER RENDERER --- */
+            function renderFakeHeader() {
+                const isOfficer = ['supply_officer', 'cadet_supply_officer', 'squadron_commander'].includes(simulatedRole);
+                const navEl = document.getElementById('fake-header-nav');
+                const reqSlot = document.getElementById('fake-header-req-slot');
+                const userSlot = document.getElementById('fake-user-nav');
+
+                navEl.innerHTML = `
+                    <a href="#catalog" data-fake-tab="signup" class="site-nav__link">
+                        <i class="fa-solid fa-user-plus"></i>Sign-Up Demo
+                    </a>
+                    ${isOfficer ? `
+                        <a href="#supply" data-fake-tab="supply" class="site-nav__link">
+                            <i class="fa-solid fa-list-check"></i>Supply
+                        </a>
+                        <a href="#members" data-fake-tab="members" class="site-nav__link">
+                            <i class="fa-solid fa-users"></i>Members
+                        </a>
+                    ` : ''}
+                `;
+
+                reqSlot.innerHTML = isOfficer ? `
+                    <button type="button" class="header-icon-btn" title="Simulated Booster Requisition Queue" onclick="alert('Sandbox Header: Only officers see the Booster Requisition Queue icon!')">
+                        <i class="fa-solid fa-truck-ramp-box header-icon-btn__icon--amber"></i>
+                        <span class="header-badge header-badge--amber">2</span>
+                    </button>
+                ` : '';
+
+                userSlot.innerHTML = `
+                    <div class="header-user">
+                        <div class="header-user__info">
+                            <span class="header-user__name">Trainee Preview</span>
+                            <span class="header-user__role">${simulatedRole.replace(/_/g, ' ')}</span>
+                        </div>
+                    </div>
+                `;
+            }
+
+            document.getElementById('sim-role-switcher').addEventListener('change', (e) => {
+                simulatedRole = e.target.value;
+                renderFakeHeader();
+                completeMission('headerRole');
+            });
+
+            document.getElementById('fake-header-nav').addEventListener('click', (e) => {
+                const link = e.target.closest('[data-fake-tab]');
+                if (!link) return;
+                e.preventDefault();
+                switchSandboxPanel(link.dataset.fakeTab);
+            });
+
+            /* --- PANEL SWITCHING --- */
+            function switchSandboxPanel(panelKey) {
+                const map = {
+                    supply: { btn: 'tab-workalong-supply', panel: 'panel-workalong-supply' },
+                    members: { btn: 'tab-workalong-members', panel: 'panel-workalong-members' },
+                    signup: { btn: 'tab-workalong-signup', panel: 'panel-workalong-signup' }
+                };
+
+                Object.entries(map).forEach(([key, ids]) => {
+                    document.getElementById(ids.btn)?.classList.toggle('is-active', key === panelKey);
+                    document.getElementById(ids.panel)?.classList.toggle('is-hidden', key !== panelKey);
+                });
+            }
+
+            document.getElementById('tab-workalong-supply').addEventListener('click', () => switchSandboxPanel('supply'));
+            document.getElementById('tab-workalong-members').addEventListener('click', () => switchSandboxPanel('members'));
+            document.getElementById('tab-workalong-signup').addEventListener('click', () => switchSandboxPanel('signup'));
+
+            /* --- RENDER PENDING QUEUE & SUPPLY TABLE --- */
+            function renderDemoPending() {
+                const tbody = document.getElementById('demo-pending-tbody');
+                if (demoPending.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="table-empty-cell">No pending requests. All practice orders handed out!</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = demoPending.map(req => `
+                    <tr>
+                        <td class="font-mono"><strong>${req.locationCode}</strong></td>
+                        <td><strong>${req.title}</strong></td>
+                        <td>
+                            <div><strong>${req.issuedToName}</strong></div>
+                            <div style="font-size:0.6875rem; color:var(--text-subtle);">${req.issuedToEmail}</div>
+                        </td>
+                        <td class="font-mono">${req.size}</td>
+                        <td style="text-align:right;">
+                            <button type="button" data-demo-handout="${req.id}" class="btn btn--primary">
+                                <i class="fa-solid fa-hand-holding"></i> Hand Out
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            function renderDemoTable() {
+                const tbody = document.getElementById('demo-admin-tbody');
+                const search = (document.getElementById('demo-admin-search')?.value || '').toLowerCase();
+                const statusFilter = document.getElementById('demo-admin-status')?.value || 'ALL';
+
+                const filtered = demoSupply.filter(item => {
+                    const matchSearch = item.title.toLowerCase().includes(search) ||
+                        item.locationCode.toLowerCase().includes(search) ||
+                        item.categories.join(' ').toLowerCase().includes(search);
+                    const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
+                    return matchSearch && matchStatus;
+                });
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="table-empty-cell">No practice items match filter.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filtered.map(item => {
+                    const totalQty = Object.values(item.stock).reduce((s, q) => s + q, 0);
+                    const chips = Object.entries(item.stock).map(([sz, qty]) => `
+                        <div class="stock-chip font-mono">
+                            <span class="stock-chip__size">${sz === 'OS' ? 'One Size' : sz}:</span>
+                            <strong class="stock-chip__qty">${qty}</strong>
+                            <button type="button" data-demo-stock="${item.id}" data-sz="${sz}" data-delta="-1" class="stock-chip__btn stock-chip__btn--dec">-</button>
+                            <button type="button" data-demo-stock="${item.id}" data-sz="${sz}" data-delta="1" class="stock-chip__btn stock-chip__btn--inc">+</button>
+                        </div>
+                    `).join('');
+
+                    const statusBadge = totalQty > 0
+                        ? `<span class="badge badge--in">In</span>`
+                        : `<span class="badge badge--low">Out</span>`;
+                    const visBadge = item.hideFromCatalog
+                        ? `<span class="badge badge--issued">Unavailable</span>`
+                        : `<span class="badge badge--neutral">Available</span>`;
+
+                    return `
+                        <tr style="${item.hideFromCatalog ? 'opacity:0.75;' : ''}">
+                            <td style="width:3rem;"><img src="${FALLBACK_IMG}" alt="" class="supply-thumb"></td>
+                            <td class="font-mono"><strong>${item.locationCode}</strong></td>
+                            <td style="color:var(--text-muted);">${item.location}</td>
+                            <td><strong>${item.title}</strong></td>
+                            <td style="min-width:11.5rem;">
+                                <div class="stock-chips-wrap">${chips}</div>
+                                <div style="font-size:0.6875rem; color:var(--text-subtle); margin-top:0.2rem;">Total: <strong>${totalQty}</strong></div>
+                            </td>
+                            <td>
+                                <div style="display:flex; flex-direction:column; align-items:flex-start; gap:0.25rem;">
+                                    <div style="display:flex; align-items:center; gap:0.4rem;">
+                                        ${statusBadge}
+                                        <span class="font-mono" style="font-weight:700;">$${item.price.toFixed(2)}</span>
+                                    </div>
+                                    ${visBadge}
+                                </div>
+                            </td>
+                            <td style="text-align:right;">
+                                <div class="table-actions">
+                                    <button type="button" data-demo-vis="${item.id}" class="btn btn--neu table-action-icon" title="Toggle catalog visibility">
+                                        <i class="fa-solid ${item.hideFromCatalog ? 'fa-eye-slash' : 'fa-eye'}"></i>
+                                    </button>
+                                    <button type="button" data-demo-edit="${item.id}" class="btn btn--neu" title="Edit item">
+                                        <i class="fa-solid fa-pen-to-square"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            /* --- RENDER MEMBERS & ROLES --- */
+            function renderDemoMembers() {
+                const grid = document.getElementById('demo-members-grid');
+                const rolesTbody = document.getElementById('demo-roles-tbody');
+
+                grid.innerHTML = demoMembers.map(m => {
+                    const liability = (m.issued || []).reduce((s, i) => s + (parseFloat(i.price) || 0), 0);
+                    return `
+                        <article class="card member-card">
+                            <div class="member-card__top">
+                                <div class="member-card__header" style="justify-content:space-between;">
+                                    <div style="display:flex; align-items:center; gap:0.65rem;">
+                                        <div class="member-card__avatar">${(m.fullName || 'M').charAt(0).toUpperCase()}</div>
+                                        <div>
+                                            <h4 class="member-card__name">${m.fullName}</h4>
+                                            <span class="badge badge--in" style="text-transform:capitalize;">${m.role.replace(/_/g, ' ')}</span>
+                                        </div>
+                                    </div>
+                                    <button type="button" data-demo-edit-member="${m.id}" class="btn btn--neu" title="Edit member">
+                                        <i class="fa-solid fa-pen-to-square"></i>
+                                    </button>
+                                </div>
+
+                                <div class="member-card__contact">
+                                    <div><i class="fa-regular fa-envelope"></i> ${m.email}</div>
+                                    <div><i class="fa-solid fa-phone"></i> ${m.phone || 'N/A'}</div>
+                                </div>
+
+                                <div class="member-card__section">
+                                    <div class="member-card__section-label">
+                                        <i class="fa-solid fa-boxes-packing"></i> Issued Equipment (${(m.issued || []).length})
+                                    </div>
+                                    <div class="member-card__list">
+                                        ${(m.issued || []).length > 0
+                                            ? m.issued.map(i => `<div class="member-gear-row"><span class="member-gear-row__name">${i.title} (${i.size})</span><span class="font-mono">$${i.price.toFixed(2)}</span></div>`).join('')
+                                            : `<p class="member-gear-empty">No property currently on issue.</p>`}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="well member-card__footer">
+                                <div>
+                                    <div class="member-card__foot-label">On Loan</div>
+                                    <div class="member-card__foot-val">${(m.issued || []).length} Items</div>
+                                </div>
+                                <div style="text-align:right;">
+                                    <div class="member-card__foot-label">Replacement Liability</div>
+                                    <div class="member-card__foot-val ${liability > 0 ? 'member-card__foot-val--owed' : ''}">$${liability.toFixed(2)}</div>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+
+                rolesTbody.innerHTML = demoMembers.map(m => `
+                    <tr>
+                        <td><strong>${m.fullName}</strong></td>
+                        <td>${m.email}</td>
+                        <td>${m.phone || 'N/A'}</td>
+                        <td>
+                            <select data-demo-role-select="${m.id}" class="form-select" style="width:auto; min-width:11rem;">
+                                <option value="member" ${m.role === 'member' ? 'selected' : ''}>Member</option>
+                                <option value="cadet_supply_officer" ${m.role === 'cadet_supply_officer' ? 'selected' : ''}>Cadet Supply Officer</option>
+                                <option value="supply_officer" ${m.role === 'supply_officer' ? 'selected' : ''}>Senior Supply Officer</option>
+                                <option value="cadet_commander" ${m.role === 'cadet_commander' ? 'selected' : ''}>Cadet Commander</option>
+                                <option value="squadron_commander" ${m.role === 'squadron_commander' ? 'selected' : ''}>Squadron Commander</option>
+                            </select>
+                        </td>
+                        <td style="text-align:right;">
+                            <button type="button" data-demo-edit-member="${m.id}" class="btn btn--neu">
+                                <i class="fa-solid fa-pen-to-square"></i> Edit
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            // Members sub-tabs & modal
+            document.getElementById('demo-btn-sub-roster').addEventListener('click', () => {
+                document.getElementById('demo-btn-sub-roster').classList.add('is-active');
+                document.getElementById('demo-btn-sub-roles').classList.remove('is-active');
+                document.getElementById('demo-members-grid').classList.remove('is-hidden');
+                document.getElementById('demo-roles-wrap').classList.add('is-hidden');
+            });
+
+            document.getElementById('demo-btn-sub-roles').addEventListener('click', () => {
+                document.getElementById('demo-btn-sub-roles').classList.add('is-active');
+                document.getElementById('demo-btn-sub-roster').classList.remove('is-active');
+                document.getElementById('demo-roles-wrap').classList.remove('is-hidden');
+                document.getElementById('demo-members-grid').classList.add('is-hidden');
+            });
+
+            function openDemoMemberModal(memberId = null) {
+                const modal = document.getElementById('demo-member-modal');
+                const member = demoMembers.find(m => m.id === memberId);
+                document.getElementById('demo-member-modal-title').textContent = member ? 'Edit Simulated Member' : 'Add Member to Practice Directory';
+                document.getElementById('demo-edit-m-id').value = member ? member.id : '';
+                document.getElementById('demo-edit-m-name').value = member ? member.fullName : 'C/Amn Lorem New';
+                document.getElementById('demo-edit-m-email').value = member ? member.email : 'new.cadet@wi055-demo.org';
+                document.getElementById('demo-edit-m-phone').value = member ? member.phone : '(920) 555-0188';
+                document.getElementById('demo-edit-m-role').value = member ? member.role : 'member';
+                modal.classList.remove('is-hidden');
+            }
+
+            document.getElementById('demo-btn-add-member').addEventListener('click', () => openDemoMemberModal(null));
+            document.getElementById('demo-close-member-modal').addEventListener('click', () => document.getElementById('demo-member-modal').classList.add('is-hidden'));
+            document.getElementById('demo-cancel-member-modal').addEventListener('click', () => document.getElementById('demo-member-modal').classList.add('is-hidden'));
+
+            document.getElementById('panel-workalong-members').addEventListener('click', (e) => {
+                const editBtn = e.target.closest('[data-demo-edit-member]');
+                if (editBtn) openDemoMemberModal(editBtn.dataset.demoEditMember);
+            });
+
+            document.getElementById('demo-roles-tbody').addEventListener('change', (e) => {
+                const sel = e.target.closest('[data-demo-role-select]');
+                if (!sel) return;
+                const member = demoMembers.find(m => m.id === sel.dataset.demoRoleSelect);
+                if (member) {
+                    member.role = sel.value;
+                    completeMission('memberEdit');
+                    renderDemoMembers();
+                }
+            });
+
+            document.getElementById('demo-edit-member-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const id = document.getElementById('demo-edit-m-id').value;
+                const payload = {
+                    id: id || `mem_${Date.now()}`,
+                    fullName: document.getElementById('demo-edit-m-name').value.trim(),
+                    email: document.getElementById('demo-edit-m-email').value.trim(),
+                    phone: document.getElementById('demo-edit-m-phone').value.trim(),
+                    role: document.getElementById('demo-edit-m-role').value,
+                    issued: []
+                };
+
+                if (id) {
+                    const idx = demoMembers.findIndex(m => m.id === id);
+                    if (idx >= 0) {
+                        payload.issued = demoMembers[idx].issued || [];
+                        demoMembers[idx] = payload;
+                    }
+                } else {
+                    demoMembers.push(payload);
+                }
+
+                completeMission('memberEdit');
+                document.getElementById('demo-member-modal').classList.add('is-hidden');
+                renderDemoMembers();
+            });
+
+            /* --- SUPPLY TABLE & PENDING QUEUE DELEGATION --- */
+            document.getElementById('demo-pending-tbody').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-demo-handout]');
+                if (!btn) return;
+                demoPending = demoPending.filter(r => r.id !== btn.dataset.demoHandout);
+                completeMission('handout');
+                renderDemoPending();
+            });
+
+            document.getElementById('demo-admin-tbody').addEventListener('click', (e) => {
+                const stockBtn = e.target.closest('[data-demo-stock]');
+                const visBtn = e.target.closest('[data-demo-vis]');
+                const editBtn = e.target.closest('[data-demo-edit]');
+
+                if (stockBtn) {
+                    const item = demoSupply.find(i => i.id === stockBtn.dataset.demoStock);
+                    if (!item) return;
+                    const sz = stockBtn.dataset.sz;
+                    const delta = parseInt(stockBtn.dataset.delta, 10);
+                    item.stock[sz] = Math.max(0, (item.stock[sz] || 0) + delta);
+                    const total = Object.values(item.stock).reduce((s, q) => s + q, 0);
+                    item.status = total > 0 ? 'IN' : 'OUT';
+                    completeMission('stock');
+                    renderDemoTable();
+                } else if (visBtn) {
+                    const item = demoSupply.find(i => i.id === visBtn.dataset.demoVis);
+                    if (!item) return;
+                    item.hideFromCatalog = !item.hideFromCatalog;
+                    completeMission('visibility');
+                    renderDemoTable();
+                } else if (editBtn) {
+                    openDemoItemModal(editBtn.dataset.demoEdit);
+                }
+            });
+
+            /* --- ITEM MODAL LOGIC --- */
+            function renderDemoSizeRows(stockMap) {
+                const container = document.getElementById('demo-size-rows');
+                container.innerHTML = Object.entries(stockMap).map(([sz, qty]) => `
+                    <div class="size-input-row">
+                        <div style="flex:1;">
+                            <input type="text" value="${sz}" class="form-input demo-sz-label font-mono" style="text-transform:uppercase; font-weight:700;">
+                        </div>
+                        <div style="width:4.5rem;">
+                            <input type="number" min="0" value="${qty}" class="form-input demo-sz-qty" style="text-align:center; font-weight:700;">
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            function openDemoItemModal(itemId = null) {
+                const modal = document.getElementById('demo-item-modal');
+                const catsContainer = document.getElementById('demo-form-cats');
+                const item = demoSupply.find(i => i.id === itemId);
+
+                document.getElementById('demo-modal-title').textContent = item ? 'Edit Item' : 'Add New Item';
+                document.getElementById('demo-form-id').value = item ? item.id : '';
+                document.getElementById('demo-form-title').value = item ? item.title : 'Lorem Ipsum Garrison Cap';
+                document.getElementById('demo-form-tag').value = item ? item.locationCode : 'HC-02';
+                document.getElementById('demo-form-area').value = item ? item.location : 'Shelf Lorem 4';
+                document.getElementById('demo-form-price').value = item ? item.price : '22.00';
+                document.getElementById('demo-form-hide').checked = item ? item.hideFromCatalog : false;
+
+                const selectedCats = item ? item.categories : ['Headwear'];
+                catsContainer.innerHTML = CATEGORIES.map(c => `
+                    <label class="pill-toggle">
+                        <input type="checkbox" name="demo-cat" value="${c}" ${selectedCats.includes(c) ? 'checked' : ''}>
+                        <span>${c}</span>
+                    </label>
+                `).join('');
+
+                renderDemoSizeRows(item ? item.stock : { "7 1/4": 2, "7 3/8": 1 });
+                modal.classList.remove('is-hidden');
+            }
+
+            document.getElementById('demo-btn-add-item').addEventListener('click', () => openDemoItemModal(null));
+            document.getElementById('demo-close-item-modal').addEventListener('click', () => document.getElementById('demo-item-modal').classList.add('is-hidden'));
+            document.getElementById('demo-cancel-item-modal').addEventListener('click', () => document.getElementById('demo-item-modal').classList.add('is-hidden'));
+
+            document.getElementById('demo-add-size-row').addEventListener('click', () => {
+                document.getElementById('demo-size-rows').insertAdjacentHTML('beforeend', `
+                    <div class="size-input-row">
+                        <div style="flex:1;"><input type="text" value="LARGE" class="form-input demo-sz-label font-mono" style="text-transform:uppercase; font-weight:700;"></div>
+                        <div style="width:4.5rem;"><input type="number" min="0" value="1" class="form-input demo-sz-qty" style="text-align:center; font-weight:700;"></div>
+                    </div>
+                `);
+            });
+
+            document.getElementById('demo-item-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const id = document.getElementById('demo-form-id').value;
+                const stock = {};
+                document.querySelectorAll('#demo-size-rows .size-input-row').forEach(row => {
+                    const sz = (row.querySelector('.demo-sz-label').value || 'OS').toUpperCase().trim();
+                    const qty = Math.max(0, parseInt(row.querySelector('.demo-sz-qty').value, 10) || 0);
+                    stock[sz] = qty;
+                });
+
+                const cats = Array.from(document.querySelectorAll('input[name="demo-cat"]:checked')).map(c => c.value);
+                const payload = {
+                    id: id || `lorem_${Date.now()}`,
+                    locationCode: document.getElementById('demo-form-tag').value.toUpperCase().trim(),
+                    location: document.getElementById('demo-form-area').value.trim(),
+                    title: document.getElementById('demo-form-title').value.trim(),
+                    price: parseFloat(document.getElementById('demo-form-price').value) || 0,
+                    categories: cats.length ? cats : ['General'],
+                    stock,
+                    status: Object.values(stock).reduce((s, q) => s + q, 0) > 0 ? 'IN' : 'OUT',
+                    hideFromCatalog: document.getElementById('demo-form-hide').checked
+                };
+
+                if (id) {
+                    const idx = demoSupply.findIndex(i => i.id === id);
+                    if (idx >= 0) demoSupply[idx] = payload;
+                    completeMission('edit');
+                } else {
+                    demoSupply.push(payload);
+                    completeMission('create');
+                }
+
+                document.getElementById('demo-item-modal').classList.add('is-hidden');
+                renderDemoTable();
+            });
+
+            /* --- BULK SPREADSHEET MODAL LOGIC --- */
+            const bulkModal = document.getElementById('demo-bulk-modal');
+            const bulkTbody = document.getElementById('demo-bulk-tbody');
+            const saveBulkBtn = document.getElementById('demo-save-bulk-modal');
+            const unlockBulkBtn = document.getElementById('demo-btn-unlock-bulk');
+            const lockBadge = document.getElementById('demo-bulk-lock-badge');
+
+            function setDemoBulkLock(locked) {
+                bulkLocked = locked;
+                saveBulkBtn.disabled = locked;
+                bulkTbody.querySelectorAll('input').forEach(inp => inp.disabled = locked);
+                lockBadge.className = locked ? 'badge badge--low' : 'badge badge--in';
+                lockBadge.innerHTML = locked
+                    ? `<i class="fa-solid fa-lock"></i> Editor Locked`
+                    : `<i class="fa-solid fa-lock-open"></i> Editor Unlocked`;
+                unlockBulkBtn.classList.toggle('is-hidden', !locked);
+            }
+
+            document.getElementById('demo-btn-open-bulk').addEventListener('click', () => {
+                bulkTbody.innerHTML = demoSupply.map(item => `
+                    <tr data-id="${item.id}">
+                        <td><input type="text" data-col="tag" value="${item.locationCode}" disabled class="form-input size-label-input font-mono"></td>
+                        <td><input type="text" data-col="area" value="${item.location}" disabled class="form-input size-label-input"></td>
+                        <td><input type="text" data-col="title" value="${item.title}" disabled class="form-input size-label-input"></td>
+                        <td><input type="text" data-col="cats" value="${item.categories.join(', ')}" disabled class="form-input size-label-input"></td>
+                        <td><input type="number" step="0.01" data-col="price" value="${item.price}" disabled class="form-input size-qty-input font-mono"></td>
+                        <td><input type="text" data-col="stock" value="${Object.entries(item.stock).map(([k, v]) => `${k}: ${v}`).join(', ')}" disabled class="form-input size-label-input font-mono"></td>
+                        <td style="text-align:center;"><input type="checkbox" data-col="hide" ${item.hideFromCatalog ? 'checked' : ''} disabled></td>
+                    </tr>
+                `).join('');
+                setDemoBulkLock(true);
+                bulkModal.classList.remove('is-hidden');
+            });
+
+            unlockBulkBtn.addEventListener('click', () => setDemoBulkLock(false));
+            document.getElementById('demo-close-bulk-modal').addEventListener('click', () => bulkModal.classList.add('is-hidden'));
+            document.getElementById('demo-cancel-bulk-modal').addEventListener('click', () => bulkModal.classList.add('is-hidden'));
+
+            saveBulkBtn.addEventListener('click', () => {
+                if (bulkLocked) return;
+                Array.from(bulkTbody.querySelectorAll('tr')).forEach(tr => {
+                    const item = demoSupply.find(i => i.id === tr.dataset.id);
+                    if (!item) return;
+                    item.locationCode = tr.querySelector('[data-col="tag"]').value.toUpperCase().trim();
+                    item.location = tr.querySelector('[data-col="area"]').value.trim();
+                    item.title = tr.querySelector('[data-col="title"]').value.trim();
+                    item.price = parseFloat(tr.querySelector('[data-col="price"]').value) || 0;
+                    item.hideFromCatalog = tr.querySelector('[data-col="hide"]').checked;
+                });
+                completeMission('bulk');
+                bulkModal.classList.add('is-hidden');
+                renderDemoTable();
+            });
+
+            /* --- MEMBER SIGN-UP FORM --- */
+            document.getElementById('btn-autofill-member').addEventListener('click', () => {
+                document.getElementById('demo-m-name').value = 'C/SSgt Lorem Ipsum';
+                document.getElementById('demo-m-email').value = 'lorem.ipsum@wi055-demo.org';
+                document.getElementById('demo-m-phone').value = '(920) 555-0142';
+                document.getElementById('demo-m-pass').value = 'Squadron2026!';
+            });
+
+            document.getElementById('demo-member-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const name = document.getElementById('demo-m-name').value.trim();
+                const email = document.getElementById('demo-m-email').value.trim();
+                const phone = document.getElementById('demo-m-phone').value.trim();
+
+                demoMembers.push({
+                    id: `mem_${Date.now()}`,
+                    fullName: name,
+                    email,
+                    phone,
+                    role: 'member',
+                    issued: []
+                });
+                renderDemoMembers();
+
+                document.getElementById('demo-member-result').innerHTML = `
+                    <div style="display:flex; flex-direction:column; gap:0.5rem;">
+                        <span class="badge badge--in" style="align-self:flex-start;"><i class="fa-solid fa-circle-check"></i> Practice Profile Added to Sandbox Roster</span>
+                        <div><strong>Welcome, ${name}!</strong> (${email})</div>
+                        <p style="font-size:0.8125rem; color:var(--text-muted); margin:0;">
+                            Switch to the <strong>Members &amp; Roles</strong> tab inside this sandbox box to edit their info or promote their role.
+                        </p>
+                    </div>
+                `;
+            });
+
+            /* --- FILTERS & RESET --- */
+            document.getElementById('demo-admin-search').addEventListener('input', renderDemoTable);
+            document.getElementById('demo-admin-status').addEventListener('change', renderDemoTable);
+
+            document.getElementById('btn-reset-training').addEventListener('click', () => {
+                demoSupply = JSON.parse(JSON.stringify(INITIAL_SUPPLY));
+                demoPending = JSON.parse(JSON.stringify(INITIAL_PENDING));
+                demoMembers = JSON.parse(JSON.stringify(INITIAL_MEMBERS));
+                simulatedRole = 'supply_officer';
+                document.getElementById('sim-role-switcher').value = 'supply_officer';
+                Object.keys(missions).forEach(k => missions[k].done = false);
+                renderFakeHeader();
+                renderMissions();
+                renderDemoPending();
+                renderDemoTable();
+                renderDemoMembers();
+            });
+
+            // Initial Render
+            renderFakeHeader();
+            renderMissions();
+            renderDemoPending();
+            renderDemoTable();
+            renderDemoMembers();
+        });
+    </script>
+</body>
+
+</html>

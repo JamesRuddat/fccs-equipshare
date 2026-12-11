@@ -1,4 +1,45 @@
+// /js/modules/requisitionDrawer.js - Booster Requisition Queue Drawer (Pure CSS)
 import { AppState, saveRequisition, showToast } from '/js/state.js';
+
+function syncRequisitionFormPayload(list) {
+    const itemsField = document.getElementById('requisition-items-payload');
+    const totalField = document.getElementById('requisition-total-payload');
+    const nameField = document.getElementById('req-member-name');
+
+    // Pre-fill Requested By if signed in and field is currently empty
+    if (nameField && !nameField.value && AppState.currentUser) {
+        const user = AppState.currentUser;
+        nameField.value = user.email ? `${user.fullName || 'Member'} (${user.email})` : (user.fullName || '');
+    }
+
+    if (!list || list.length === 0) {
+        if (itemsField) itemsField.value = '';
+        if (totalField) totalField.value = '$0.00';
+        return;
+    }
+
+    let grandTotal = 0;
+
+    const lines = list.map((item, idx) => {
+        const unitPrice = parseFloat(item.price || 0);
+        const qty = parseInt(item.quantity, 10) || 1;
+        const lineTotal = unitPrice * qty;
+        grandTotal += lineTotal;
+
+        const sizeText = item.selectedSize && item.selectedSize !== 'OS'
+            ? ` | Size: ${item.selectedSize}`
+            : '';
+
+        return `${idx + 1}. ${item.title} [${item.locationCode || 'N/A'}${sizeText}] — Qty: ${qty} x $${unitPrice.toFixed(2)} = $${lineTotal.toFixed(2)}`;
+    });
+
+    if (itemsField) {
+        itemsField.value = lines.join('\n');
+    }
+    if (totalField) {
+        totalField.value = `$${grandTotal.toFixed(2)}`;
+    }
+}
 
 export function addToRequisitionQueue(item, quantity = 1) {
     if (!AppState.requisition) AppState.requisition = [];
@@ -33,32 +74,37 @@ export function renderRequisitionDrawer() {
     if (countEl) countEl.textContent = totalCount;
     if (badgeEl) badgeEl.textContent = totalCount;
 
+    syncRequisitionFormPayload(list);
+
     if (!container) return;
 
     if (list.length === 0) {
-        container.innerHTML = `<p class="text-center text-xs text-slate-400 py-8">No items in requisition queue.</p>`;
+        container.innerHTML = `<p class="drawer-empty">No items in requisition queue.</p>`;
         return;
     }
 
     container.innerHTML = list.map((item, index) => `
-        <div class="py-3 flex items-center justify-between gap-3 border-b border-slate-100 text-xs">
-            <div class="flex-1">
-                <div class="font-mono text-[11px] font-bold text-slate-900">${item.locationCode || 'N/A'}</div>
-                <div class="text-xs font-semibold text-slate-800 line-clamp-1">${item.title}</div>
-                <div class="text-[11px] font-semibold text-amber-600 mt-1">$${(parseFloat(item.price || 0) * item.quantity).toFixed(2)}</div>
+        <div class="drawer-item">
+            <div class="drawer-item__info">
+                <div class="drawer-item__top">
+                    <span class="drawer-item__code font-mono">${item.locationCode || 'N/A'}</span>
+                </div>
+                <div class="drawer-item__title">${item.title}</div>
+                <div class="drawer-item__est-cost">$${(parseFloat(item.price || 0) * item.quantity).toFixed(2)}</div>
             </div>
 
-            <!-- Quantity Adjuster -->
-            <div class="flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden">
-                <button type="button" data-req-action="adjust-qty" data-req-index="${index}" data-delta="-1" class="px-2 py-1 text-slate-600 hover:bg-slate-200 font-bold transition cursor-pointer">-</button>
-                <span class="px-2 text-xs font-extrabold text-slate-800">${item.quantity}</span>
-                <button type="button" data-req-action="adjust-qty" data-req-index="${index}" data-delta="1" class="px-2 py-1 text-slate-600 hover:bg-slate-200 font-bold transition cursor-pointer">+</button>
-            </div>
+            <!-- Full-Width Bottom Controls -->
+            <div class="drawer-item__actions">
+                <div class="qty-stepper">
+                    <button type="button" data-req-action="adjust-qty" data-req-index="${index}" data-delta="-1" class="qty-stepper__btn">-</button>
+                    <span class="qty-stepper__val">${item.quantity}</span>
+                    <button type="button" data-req-action="adjust-qty" data-req-index="${index}" data-delta="1" class="qty-stepper__btn">+</button>
+                </div>
 
-            <!-- Remove Button -->
-            <button type="button" data-req-action="remove-item" data-req-index="${index}" class="text-red-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer" title="Remove item">
-                <i class="fa-solid fa-trash-can text-sm pointer-events-none"></i>
-            </button>
+                <button type="button" data-req-action="remove-item" data-req-index="${index}" class="drawer-item__remove" title="Remove item">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>
         </div>
     `).join('');
 }
@@ -79,18 +125,18 @@ export function setupRequisitionDrawer() {
         if (toggleBtn) {
             e.preventDefault();
             renderRequisitionDrawer();
-            drawer?.classList.remove('hidden');
+            drawer?.classList.remove('hidden', 'is-hidden');
             return;
         }
 
         if (closeBtn) {
             e.preventDefault();
-            drawer?.classList.add('hidden');
+            drawer?.classList.add('is-hidden');
             return;
         }
 
         if (e.target === drawer) {
-            drawer.classList.add('hidden');
+            drawer.classList.add('is-hidden');
             return;
         }
 
@@ -124,47 +170,49 @@ export function setupRequisitionDrawer() {
         }
     });
 
-    // Netlify Form Handler
-    const reqForm = document.getElementById('requisition-netlify-form');
-    if (reqForm) {
-        reqForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
+    // Delegate form submit so it works even after partials hydrate dynamically
+    document.addEventListener('submit', async (e) => {
+        const reqForm = e.target.closest('#requisition-netlify-form');
+        if (!reqForm) return;
+        e.preventDefault();
 
-            if (!AppState.requisition || AppState.requisition.length === 0) {
-                showToast("Requisition list is empty!");
-                return;
+        if (!AppState.requisition || AppState.requisition.length === 0) {
+            showToast("Requisition list is empty!");
+            return;
+        }
+
+        // Sync both hidden fields right before FormData captures them
+        syncRequisitionFormPayload(AppState.requisition);
+
+        const submitBtn = reqForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+
+        const formData = new FormData(reqForm);
+
+        try {
+            const response = await fetch('/', {
+                method: 'POST',
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams(formData).toString()
+            });
+
+            if (response.ok) {
+                showToast("Requisition sent successfully!");
+                AppState.requisition = [];
+                saveRequisition();
+                window.dispatchEvent(new CustomEvent('requisition-updated'));
+                document.getElementById('requisition-drawer')?.classList.add('is-hidden');
+                reqForm.reset();
+            } else {
+                throw new Error(`Submit failed with status: ${response.status}`);
             }
-
-            const itemsInput = document.getElementById('requisition-items-input');
-            if (itemsInput) {
-                itemsInput.value = JSON.stringify(AppState.requisition, null, 2);
-            }
-
-            const formData = new FormData(reqForm);
-
-            try {
-                const response = await fetch('/', {
-                    method: 'POST',
-                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                    body: new URLSearchParams(formData).toString()
-                });
-
-                if (response.ok) {
-                    showToast("Requisition sent successfully!");
-                    AppState.requisition = [];
-                    saveRequisition();
-                    window.dispatchEvent(new CustomEvent('requisition-updated'));
-                    document.getElementById('requisition-drawer')?.classList.add('hidden');
-                    reqForm.reset();
-                } else {
-                    throw new Error(`Submit failed with status: ${response.status}`);
-                }
-            } catch (err) {
-                console.error("Netlify form error:", err);
-                showToast("Failed to submit requisition.");
-            }
-        });
-    }
+        } catch (err) {
+            console.error("Netlify form error:", err);
+            showToast("Failed to submit requisition.");
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+        }
+    });
 
     renderRequisitionDrawer();
 }

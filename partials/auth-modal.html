@@ -1,131 +1,164 @@
-<div id="auth-modal"
-    class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
-        <div class="p-4 bg-slate-900 text-white flex justify-between items-center">
-            <h3 id="auth-modal-title" class="font-bold text-sm">Sign In to EquipShare</h3>
-            <button id="btn-close-auth-modal" class="text-slate-400 hover:text-white p-1">
-                <i class="fa-solid fa-xmark text-lg"></i>
+<div id="auth-modal" class="modal-backdrop is-hidden no-print">
+    <div class="modal-dialog">
+        
+        <!-- MODAL HEADER -->
+        <div class="modal-header" style="background: var(--chrome-dark); color: #ffffff; border-radius: var(--radius-md);">
+            <div class="guide-section-head" style="border-bottom: none; padding-bottom: 0;">
+                <div class="guide-section-icon">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div>
+                    <h3 id="auth-modal-title" class="toolbar__title" style="color: #ffffff; font-size: 1rem;">Sign In to EquipShare</h3>
+                    <span class="toolbar__subtitle" style="color: #94a3b8;">Squadron Supply &amp; Gear Portal</span>
+                </div>
+            </div>
+            <button id="btn-close-auth-modal" type="button" class="header-logout-btn" aria-label="Close Sign In">
+                <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
 
-        <div class="p-6 space-y-4 text-xs">
+        <div class="modal-body">
             <!-- Alert/Feedback Container -->
-            <div id="auth-modal-feedback" class="hidden p-3 rounded-lg text-xs font-semibold"></div>
+            <div id="auth-modal-feedback" class="notice-amber is-hidden"></div>
 
             <!-- LOGIN FORM -->
-            <form id="login-form" class="space-y-3">
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Email Address</label>
-                    <input type="email" id="login-email" required placeholder="member@squadron.org"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none">
+            <form id="login-form" class="checklist-sections">
+                <div class="form-group">
+                    <label class="form-label" for="login-email">Email Address</label>
+                    <input type="email" id="login-email" required placeholder="member@squadron.org" class="form-input">
                 </div>
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label class="font-bold text-slate-700">Password</label>
-                        <button type="button" id="btn-goto-reset"
-                            class="text-[11px] text-brand-600 font-bold hover:underline">Forgot Password?</button>
+
+                <div class="form-group">
+                    <div class="member-card__footer">
+                        <label class="form-label" for="login-password">Password</label>
+                        <button type="button" id="btn-goto-reset" class="vanguard-link" style="background: none; border: none; cursor: pointer;">
+                            Forgot Password?
+                        </button>
                     </div>
-                    <input type="password" id="login-password" required placeholder="••••••••"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none">
+                    <input type="password" id="login-password" required placeholder="••••••••" class="form-input">
                 </div>
-                <button type="submit"
-                    class="w-full bg-brand-600 hover:bg-brand-700 text-white font-extrabold py-3 rounded-xl transition shadow-md">
-                    Sign In
+
+                <button type="submit" class="btn btn--primary btn--block">
+                    <i class="fa-solid fa-right-to-bracket"></i> Sign In
                 </button>
-                <p class="text-center text-slate-500 mt-2">
-                    Need an account? <button type="button" id="btn-goto-register"
-                        class="text-brand-600 font-bold hover:underline">Create an account</button>
-                </p>
+
+                <div class="inline-cat-row" style="justify-content: space-between; padding: 0.5rem 0.75rem;">
+                    <span class="toolbar__subtitle">Need an account to reserve gear?</span>
+                    <button type="button" id="btn-goto-register" class="btn btn--neu">
+                        Create an Account
+                    </button>
+                </div>
             </form>
 
             <!-- REGISTER FORM -->
-            <form id="register-form" class="space-y-3 hidden">
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Full Name</label>
-                    <input type="text" id="reg-name" required placeholder="John Doe"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg">
+            <form id="register-form" class="checklist-sections is-hidden">
+                <!-- WHY CREATE AN ACCOUNT CALLOUT -->
+                <div class="well" style="display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.8125rem;">
+                    <div style="font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 0.4rem;">
+                        <i class="fa-solid fa-circle-info" style="color: var(--brand-primary);"></i>
+                        <span>Why Create an EquipShare Account?</span>
+                    </div>
+                    <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 0.25rem;">
+                        <li><strong>Reserve &amp; Borrow Gear:</strong> An account is required to request uniforms and equipment from squadron supply.</li>
+                        <li><strong>Restock &amp; New Item Alerts:</strong> Supply officers only use your contact info to notify you when new items or your sizes arrive if you request it directly.</li>
+                        <li><strong>Track Issued Gear:</strong> View everything currently checked out to you on your profile.</li>
+                    </ul>
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Phone Number</label>
-                    <input type="tel" id="reg-phone" placeholder="(555) 000-0000"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg">
+
+                <div class="form-group">
+                    <label class="form-label" for="reg-name">Full Name</label>
+                    <input type="text" id="reg-name" required placeholder="John Doe" class="form-input">
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Email Address</label>
-                    <input type="email" id="reg-email" required placeholder="cadet@squadron.org"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg">
+
+                <div class="form-group">
+                    <label class="form-label" for="reg-phone">Phone Number</label>
+                    <input type="tel" id="reg-phone" placeholder="(555) 000-0000" class="form-input">
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Password</label>
-                    <input type="password" id="reg-password" required placeholder="••••••••"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg">
+
+                <div class="form-group">
+                    <label class="form-label" for="reg-email">Email Address</label>
+                    <input type="email" id="reg-email" required placeholder="cadet@squadron.org" class="form-input">
                 </div>
-                <button type="submit"
-                    class="w-full bg-brand-600 hover:bg-brand-700 text-white font-extrabold py-3 rounded-xl transition shadow-md">
-                    Create Account
+
+                <div class="form-group">
+                    <label class="form-label" for="reg-password">Password</label>
+                    <input type="password" id="reg-password" required placeholder="••••••••" class="form-input">
+                </div>
+
+                <button type="submit" class="btn btn--primary btn--block">
+                    <i class="fa-solid fa-user-plus"></i> Create Account
                 </button>
-                <p class="text-center text-slate-500 mt-2">
-                    Already have an account? <button type="button" id="btn-goto-login-from-reg"
-                        class="text-brand-600 font-bold hover:underline">Sign In</button>
-                </p>
+
+                <div class="inline-cat-row" style="justify-content: space-between; padding: 0.5rem 0.75rem;">
+                    <span class="toolbar__subtitle">Already have an account?</span>
+                    <button type="button" id="btn-goto-login-from-reg" class="btn btn--neu">
+                        Sign In
+                    </button>
+                </div>
             </form>
 
             <!-- PASSWORD RESET FORM -->
-            <form id="reset-password-form" class="space-y-3 hidden">
-                <p class="text-slate-500 leading-relaxed">
+            <form id="reset-password-form" class="checklist-sections is-hidden">
+                <div class="well toolbar__subtitle">
                     Enter your registered email address below and we'll send you instructions to reset your password.
-                </p>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Email Address</label>
-                    <input type="email" id="reset-email" required placeholder="member@squadron.org"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg">
                 </div>
-                <button type="submit"
-                    class="w-full bg-brand-600 hover:bg-brand-700 text-white font-extrabold py-3 rounded-xl transition shadow-md">
-                    Send Password Reset Email
+
+                <div class="form-group">
+                    <label class="form-label" for="reset-email">Email Address</label>
+                    <input type="email" id="reset-email" required placeholder="member@squadron.org" class="form-input">
+                </div>
+
+                <button type="submit" class="btn btn--amber btn--block">
+                    <i class="fa-solid fa-paper-plane"></i> Send Password Reset Email
                 </button>
 
-                <div class="pt-2 border-t border-slate-200 flex flex-col gap-1 text-center">
-                    <p class="text-slate-500 mt-1">
-                        Entered the wrong email address during sign-up? <button type="button" id="btn-goto-update-email"
-                            class="text-brand-600 font-bold hover:underline">Update Email</button>
-                    </p>
-                    <p class="text-slate-500 mt-1">
-                        Remembered your password? <button type="button" id="btn-goto-login-from-reset"
-                            class="text-brand-600 font-bold hover:underline">Sign In</button>
-                    </p>
+                <div class="notice-amber">
+                    <div class="member-card__footer" style="margin-bottom: 0.5rem;">
+                        <span>Wrong email during sign-up?</span>
+                        <button type="button" id="btn-goto-update-email" class="badge badge--out" style="cursor: pointer; border: none;">
+                            Update Email
+                        </button>
+                    </div>
+                    <div class="member-card__footer">
+                        <span>Remembered your password?</span>
+                        <button type="button" id="btn-goto-login-from-reset" class="badge badge--in" style="cursor: pointer; border: none;">
+                            Sign In
+                        </button>
+                    </div>
                 </div>
             </form>
 
             <!-- UPDATE WRONG EMAIL FORM -->
-            <form id="update-email-form" class="space-y-3 hidden">
-                <p class="text-slate-500 leading-relaxed">
-                    If you want to update your email address, enter your registered name or phone number along
-                    with your password and new email address.
-                </p>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Full Name or Phone Number</label>
-                    <input type="text" id="update-user-identifier" required placeholder="John Doe or (555) 000-0000"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none">
+            <form id="update-email-form" class="checklist-sections is-hidden">
+                <div class="notice-amber">
+                    Enter your registered name or phone number along with your password and new email address to recover your account.
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Account Password</label>
-                    <input type="password" id="update-email-password" required placeholder="••••••••"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none">
+
+                <div class="form-group">
+                    <label class="form-label" for="update-user-identifier">Full Name or Phone Number</label>
+                    <input type="text" id="update-user-identifier" required placeholder="John Doe or (555) 000-0000" class="form-input">
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">New Correct Email</label>
-                    <input type="email" id="update-new-email" required placeholder="correct-email@squadron.org"
-                        class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none">
+
+                <div class="form-group">
+                    <label class="form-label" for="update-email-password">Account Password</label>
+                    <input type="password" id="update-email-password" required placeholder="••••••••" class="form-input">
                 </div>
-                <button type="submit"
-                    class="w-full bg-brand-600 hover:bg-brand-700 text-white font-extrabold py-3 rounded-xl transition shadow-md">
-                    Update Email Address
+
+                <div class="form-group">
+                    <label class="form-label" for="update-new-email">New Correct Email</label>
+                    <input type="email" id="update-new-email" required placeholder="correct-email@squadron.org" class="form-input">
+                </div>
+
+                <button type="submit" class="btn btn--indigo btn--block">
+                    <i class="fa-solid fa-pen-to-square"></i> Update Email Address
                 </button>
-                <p class="text-center text-slate-500 mt-2">
-                    Remember your details? <button type="button" id="btn-goto-login-from-update"
-                        class="text-brand-600 font-bold hover:underline">Sign In</button>
-                </p>
+
+                <div class="inline-cat-row" style="justify-content: space-between; padding: 0.5rem 0.75rem;">
+                    <span class="toolbar__subtitle">Remember your details?</span>
+                    <button type="button" id="btn-goto-login-from-update" class="btn btn--neu">
+                        Sign In
+                    </button>
+                </div>
             </form>
         </div>
     </div>

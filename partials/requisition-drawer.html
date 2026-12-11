@@ -1,41 +1,41 @@
-<div id="requisition-drawer"
-    class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden transition-opacity no-print">
-    <div class="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div class="w-screen max-w-md bg-white shadow-2xl flex flex-col">
-            <!-- Drawer Header -->
-            <div class="p-4 bg-slate-900 text-white flex justify-between items-center">
-                <h3 class="font-bold text-base flex items-center gap-2">
-                    <i class="fa-solid fa-truck-ramp-box text-amber-500"></i> Requisition List (<span
-                        id="requisition-drawer-count">0</span>)
-                </h3>
-                <button id="btn-close-requisition-drawer" type="button" class="text-slate-400 hover:text-white p-1">
-                    <i class="fa-solid fa-xmark text-xl"></i>
-                </button>
-            </div>
-
-            <!-- Items Container -->
-            <div id="requisition-items-container" class="flex-1 p-4 overflow-y-auto divide-y divide-slate-100"></div>
-
-            <!-- Drawer Footer & Form -->
-            <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-3">
-                <form id="requisition-netlify-form" name="booster-requisition" method="POST" data-netlify="true"
-                    class="space-y-3" netlify>
-                    <input type="hidden" name="form-name" value="booster-requisition" />
-                    <input type="hidden" id="requisition-items-input" name="requested_items" />
-
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Staff Notes / Special
-                            Instructions</label>
-                        <textarea name="notes" rows="2" placeholder="Provide context or instructions for this order..."
-                            class="w-full p-2 text-xs border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 focus:outline-none"></textarea>
-                    </div>
-
-                    <button type="submit" id="btn-submit-requisition"
-                        class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-xs uppercase tracking-wider">
-                        <i class="fa-solid fa-paper-plane"></i> Submit Requisition
-                    </button>
-                </form>
-            </div>
+<div id="requisition-drawer" class="is-hidden no-print">
+    <div>
+        <!-- Drawer Header -->
+        <div style="align-items: center; color: #ffffff;">
+            <h3
+                style="font-size: 0.9375rem; font-weight: 800; display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+                <i class="fa-solid fa-truck-ramp-box header-icon-btn__icon--amber"></i>
+                <span>Requisition List (<span id="requisition-drawer-count">0</span>)</span>
+            </h3>
+            <button id="btn-close-requisition-drawer" type="button" aria-label="Close Requisition Drawer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
         </div>
+
+        <!-- Items Container -->
+        <div id="requisition-items-container"></div>
+
+        <!-- Drawer Footer & Form -->
+        <form id="requisition-netlify-form" name="booster-requisition" method="POST" data-netlify="true">
+            <!-- Required by Netlify for JS/AJAX or dynamic forms -->
+            <input type="hidden" name="form-name" value="booster-requisition">
+
+            <!-- Hidden field that receives your JS-generated list -->
+            <textarea id="requisition-items-payload" name="requisition_items" class="is-hidden"></textarea>
+            <input type="hidden" id="requisition-total-payload" name="estimated_total" value="$0.00">
+
+            <!-- Your normal user inputs (Name, Email, Notes, etc.) -->
+            <div class="form-group">
+                <label class="form-label" for="req-member-name">Requested By</label>
+                <input type="text" id="req-member-name" name="requested_by" required class="form-input">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="req-notes">Justification / Notes</label>
+                <textarea id="req-notes" name="notes" rows="2" class="form-textarea"></textarea>
+            </div>
+
+            <button type="submit">Submit Requisition</button>
+        </form>
     </div>
 </div>
