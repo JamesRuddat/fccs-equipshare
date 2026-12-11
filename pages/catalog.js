@@ -1,7 +1,12 @@
 // /pages/catalog.js - Shop & Inventory Catalog Module (Pure CSS)
 import { AppState, saveCart, showToast } from '/js/state.js';
 import { initAuth } from '/js/auth.js';
-import { getPublicSupplyItems, getAllIssuedEquipment, getAllPendingRequests } from '/js/firebase-db.js';
+import {
+    getPublicSupplyItems,
+    getCachedSupplySnapshot,
+    getAllIssuedEquipment,
+    getAllPendingRequests
+} from '/js/firebase-db.js';
 import { addToRequisitionQueue } from '/js/modules/requisitionDrawer.js';
 import { ROLES, PERMISSIONS, hasPermission } from '/js/roles.js';
 
@@ -13,6 +18,18 @@ let supplyLoaded = false;
 document.addEventListener('DOMContentLoaded', async () => {
     initAuth();
     setupEventListeners();
+
+    // Instant first paint from sessionStorage if available (0ms wait)
+    const instantCache = getCachedSupplySnapshot();
+    if (instantCache && instantCache.length > 0) {
+        AppState.supply = instantCache.filter(i => !i.hideFromCatalog);
+        supplyLoaded = true;
+        updateShopStats();
+        populateCategoryDropdown();
+        populateSizeDropdown();
+        renderShopItems();
+    }
+
     await loadSupply();
 });
 
@@ -38,25 +55,35 @@ function compareCategories(a, b) {
 
 async function loadSupply() {
     try {
-        const hasOutStats = Boolean(
-            document.getElementById('stat-out-value') || document.getElementById('stat-out-items')
-        );
+        // Render product grid immediately when supply resolves (never blocked by secondary stats)
+        const items = await getPublicSupplyItems();
+        const freshItems = items || [];
+        const changed = !supplyLoaded || JSON.stringify(AppState.supply) !== JSON.stringify(freshItems);
 
-        const [items, issued, pending] = await Promise.all([
-            getPublicSupplyItems(),
-            hasOutStats ? getAllIssuedEquipment().catch(() => []) : Promise.resolve([]),
-            hasOutStats ? getAllPendingRequests().catch(() => []) : Promise.resolve([])
-        ]);
-
-        AppState.supply = items || [];
-        AppState.issuedItems = issued || [];
-        AppState.pendingRequests = pending || [];
+        AppState.supply = freshItems;
         supplyLoaded = true;
 
         updateShopStats();
-        populateCategoryDropdown();
-        populateSizeDropdown();
-        renderShopItems();
+        if (changed) {
+            populateCategoryDropdown();
+            populateSizeDropdown();
+            renderShopItems();
+        }
+
+        // Load issued/pending stats asynchronously in the background if stat elements exist
+        const hasOutStats = Boolean(
+            document.getElementById('stat-out-value') || document.getElementById('stat-out-items')
+        );
+        if (hasOutStats) {
+            Promise.all([
+                getAllIssuedEquipment().catch(() => []),
+                getAllPendingRequests().catch(() => [])
+            ]).then(([issued, pending]) => {
+                AppState.issuedItems = issued || [];
+                AppState.pendingRequests = pending || [];
+                updateShopStats();
+            });
+        }
     } catch (err) {
         supplyLoaded = true;
         console.error("Failed to fetch supply items:", err);
@@ -351,7 +378,6 @@ export function renderShopItems() {
         return;
     }
 
-    // If a single category is filtered, render a single flat grid
     if (selectedCategory !== 'ALL') {
         container.classList.add('catalog-grid');
         const sorted = sortItemsWithinGroup(filtered, isStaffOrOfficer, LOW_STOCK_THRESHOLD);
@@ -359,7 +385,6 @@ export function renderShopItems() {
         return;
     }
 
-    // Group all items by category (Uniform first, then alphabetical)
     container.classList.remove('catalog-grid');
     const groups = {};
     filtered.forEach(item => {

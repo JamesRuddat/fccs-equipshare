@@ -1,12 +1,37 @@
 // /js/state.js - Shared Client State & Toast Notifications (Pure CSS)
 
+const USER_CACHE_KEY = 'equipshare_cached_user';
+
+function loadCachedUser() {
+    try {
+        const raw = localStorage.getItem(USER_CACHE_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+}
+
 export const AppState = {
     supply: [],
     membersList: [],
     cart: JSON.parse(localStorage.getItem('equipshare_cart') || '[]'),
     requisition: JSON.parse(localStorage.getItem('equipshare_requisition') || '[]'),
-    currentUser: null
+    currentUser: loadCachedUser()
 };
+
+export function saveCurrentUser(user) {
+    AppState.currentUser = user || null;
+    try {
+        if (user) {
+            localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
+        } else {
+            localStorage.removeItem(USER_CACHE_KEY);
+        }
+    } catch (e) {
+        console.error("Failed to write user to localStorage:", e);
+    }
+    window.dispatchEvent(new CustomEvent('user-state-changed', { detail: AppState.currentUser }));
+}
 
 export function saveRequisition() {
     try {

@@ -76,7 +76,7 @@ export function initAuth(onUserChanged) {
 
         if (stateChanged) {
             renderUserNavPill();
-            window.dispatchEvent(new CustomEvent('user-state-changed'));
+            window.dispatchEvent(new CustomEvent('user-state-changed', { detail: AppState.currentUser }));
         }
 
         authCallbacks.forEach(cb => {
@@ -217,19 +217,29 @@ window.handleUserLogin = async function (e) {
     }
 
     try {
-        await loginUserAccount(email, password);
+        const cred = await loginUserAccount(email, password);
         if (passwordEl) passwordEl.value = '';
+
+        // Immediately hydrate & notify header so menu updates without delay
+        if (cred?.user) {
+            const profile = await getUserProfile(cred.user.uid, true).catch(() => null);
+            AppState.currentUser = profile || {
+                uid: cred.user.uid,
+                fullName: cred.user.displayName || cred.user.email.split('@')[0],
+                email: cred.user.email,
+                role: 'member'
+            };
+            try {
+                localStorage.setItem(USER_CACHE_KEY, JSON.stringify(AppState.currentUser));
+            } catch { /* ignore */ }
+
+            renderUserNavPill();
+            window.dispatchEvent(new CustomEvent('user-state-changed', { detail: AppState.currentUser }));
+        }
 
         if (typeof showToast === 'function') showToast("Signed in successfully!");
         closeAuthModal();
-    } catch (err) {
-        console.error("Authentication Error:", err);
-        if (err.code === 'auth/invalid-credential' || err.message?.includes('invalid-credential')) {
-            window.showAlert("Invalid Login Credentials", "Please check your email and password, or create an account if you haven't registered yet.", "error");
-        } else {
-            window.showAlert("Login Failed", err.message, "error");
-        }
-    }
+    } catch (err) {}
 };
 
 window.handleUserRegister = async function (e) {

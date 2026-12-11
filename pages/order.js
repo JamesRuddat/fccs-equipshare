@@ -1,7 +1,7 @@
-// /js/order.js - Pick List & Checkout Responsibility Processing (Pure CSS)
+// /js/order.js - Pick List & Atomic Checkout Responsibility Processing (Pure CSS)
 import { AppState, saveCart, showToast } from '/js/state.js';
 import { initAuth, openAuthModal } from '/js/auth.js';
-import { requestSupplyItem } from '/js/firebase-db.js';
+import { requestSupplyItemsBatch } from '/js/firebase-db.js';
 
 let sigCanvas, sigCtx, isSigning = false, hasSignature = false;
 
@@ -213,15 +213,7 @@ async function finalizeCheckout() {
             checkoutBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Processing Order...`;
         }
 
-        for (const item of AppState.cart) {
-            const itemId = item.id || item.docId;
-            const qty = parseInt(item.quantity, 10) || 1;
-            const size = item.selectedSize || 'OS';
-
-            for (let i = 0; i < qty; i++) {
-                await requestSupplyItem(itemId, memberData, size);
-            }
-        }
+        await requestSupplyItemsBatch(AppState.cart, memberData);
 
         AppState.cart = [];
         saveCart();

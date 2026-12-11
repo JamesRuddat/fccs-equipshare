@@ -37,6 +37,7 @@ class AppHeader extends HTMLElement {
             this._hasStateListener = true;
         }
 
+        this.updateUserNavState();
         this.loadPartials();
     }
 

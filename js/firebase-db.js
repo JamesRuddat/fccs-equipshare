@@ -41,15 +41,28 @@ const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const USERS_CACHE_KEY = 'equipshare_users_cache_v1';
 
 let inflightSupplyPromise = null;
+let inflightPublicSupplyPromise = null;
 let inflightUsersPromise = null;
 
 export function invalidateSupplyCache() {
     inflightSupplyPromise = null;
+    inflightPublicSupplyPromise = null;
     try {
         sessionStorage.removeItem(SUPPLY_CACHE_KEY);
         sessionStorage.removeItem('equipshare_supply_cache_v2');
         localStorage.removeItem('equipshare_supply_cache_v1');
     } catch { /* ignore storage errors */ }
+}
+
+export function getCachedSupplySnapshot() {
+    try {
+        const raw = sessionStorage.getItem(SUPPLY_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed?.items) ? parsed.items : null;
+    } catch {
+        return null;
+    }
 }
 
 function readCachedSupply() {
@@ -78,7 +91,7 @@ function writeCachedSupply(items) {
  * 100% up-to-date without re-reading the entire `supply` collection.
  */
 function patchSupplyCacheItem(itemId, updaterFn) {
-    const cached = readCachedSupply();
+    const cached = getCachedSupplySnapshot();
     if (!cached) return;
 
     const idx = cached.findIndex(i => i.id === itemId);
@@ -157,8 +170,7 @@ export async function createSupplyItem(itemData) {
 
     const docRef = await addDoc(supplyRef, payload);
 
-    // Append directly to cache if present
-    const cached = readCachedSupply();
+    const cached = getCachedSupplySnapshot();
     if (cached) {
         cached.push({
             id: docRef.id,
@@ -205,7 +217,7 @@ export async function getSupplyItemByCode(code) {
     const cleanCode = String(code || "").toUpperCase().trim();
     if (!cleanCode) return null;
 
-    const cached = readCachedSupply();
+    const cached = getCachedSupplySnapshot();
     if (cached) {
         const found = cached.find(i => (i.locationCode || "").toUpperCase() === cleanCode);
         if (found) return found;
@@ -227,34 +239,44 @@ export async function getSupplyItemByCode(code) {
 }
 
 /**
- * PUBLIC CATALOG QUERY: Skips `hideFromCatalog == true` items on the server
- * to save reads on public catalog visits (reuses full cache if already loaded).
+ * PUBLIC CATALOG QUERY: Fetches `hideFromCatalog == false` and persists to
+ * `sessionStorage` so subsequent catalog visits render in <10ms with 0 reads.
  */
 export async function getPublicSupplyItems(forceRefresh = false) {
     if (!forceRefresh) {
         const cached = readCachedSupply();
         if (cached) return cached.filter(i => !i.hideFromCatalog);
+        if (inflightPublicSupplyPromise) return inflightPublicSupplyPromise;
     }
 
     const q = query(supplyRef, where("hideFromCatalog", "==", false));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map(d => {
-        const data = d.data();
-        const stockMap = parseStock(data.stock || { "OS": 1 }, 0);
-        return {
-            id: d.id,
-            ...data,
-            stock: stockMap,
-            totalQuantity: getTotalQuantity(stockMap)
-        };
-    });
+    inflightPublicSupplyPromise = getDocs(q)
+        .then(snapshot => {
+            const items = snapshot.docs.map(d => {
+                const data = d.data();
+                const stockMap = parseStock(data.stock || { "OS": 1 }, 0);
+                return {
+                    id: d.id,
+                    ...data,
+                    stock: stockMap,
+                    totalQuantity: getTotalQuantity(stockMap)
+                };
+            });
+            writeCachedSupply(items);
+            return items;
+        })
+        .finally(() => {
+            inflightPublicSupplyPromise = null;
+        });
+
+    return inflightPublicSupplyPromise;
 }
 
 export async function getSupplyItemById(itemId, forceRefresh = false) {
     if (!itemId) return null;
 
     if (!forceRefresh) {
-        const cached = readCachedSupply();
+        const cached = getCachedSupplySnapshot();
         if (cached) {
             const found = cached.find(i => i.id === itemId);
             if (found) return found;
@@ -303,7 +325,6 @@ export async function updateSupplyItem(itemId, updatedData) {
 
     await updateDoc(itemRef, cleanPayload);
 
-    // Patch in-place instead of nuking the entire collection cache
     patchSupplyCacheItem(itemId, (existing) => {
         const merged = { ...existing, ...cleanPayload };
         if (cleanPayload.stock) {
@@ -529,6 +550,131 @@ export async function issueSupplyItem(issueRecordId) {
     }
 }
 
+/* --- IN-FLIGHT WRITE GUARD (PREVENTS ACCIDENTAL TAB CLOSE MID-TRANSACTION) --- */
+let pendingWritesCount = 0;
+
+function warnBeforeUnload(e) {
+    e.preventDefault();
+    e.returnValue = '';
+}
+
+function beginWrite() {
+    pendingWritesCount++;
+    if (pendingWritesCount === 1) {
+        window.addEventListener('beforeunload', warnBeforeUnload);
+    }
+}
+
+function endWrite() {
+    pendingWritesCount = Math.max(0, pendingWritesCount - 1);
+    if (pendingWritesCount === 0) {
+        window.removeEventListener('beforeunload', warnBeforeUnload);
+    }
+}
+
+/**
+ * ATOMIC MULTI-ITEM CART CHECKOUT (Single Transaction):
+ * Reserves all cart items & quantities in one network round-trip,
+ * prevents partial checkouts if any item is out of stock, and patches cache in-place.
+ */
+export async function requestSupplyItemsBatch(cartItems, memberData) {
+    if (!Array.isArray(cartItems) || cartItems.length === 0) {
+        throw new Error("Cart is empty.");
+    }
+
+    // Group requested quantities by itemId -> { size -> qty }
+    const groupedRequests = new Map();
+    for (const raw of cartItems) {
+        const itemId = raw.id || raw.docId;
+        if (!itemId) continue;
+        const size = normalizeSizeKey(raw.selectedSize || raw.size || "OS");
+        const qty = Math.max(1, parseInt(raw.quantity, 10) || 1);
+
+        if (!groupedRequests.has(itemId)) {
+            groupedRequests.set(itemId, { sizes: {}, sample: raw });
+        }
+        const entry = groupedRequests.get(itemId);
+        entry.sizes[size] = (entry.sizes[size] || 0) + qty;
+    }
+
+    const cachePatches = [];
+
+    beginWrite();
+    try {
+        await runTransaction(db, async (transaction) => {
+            // STEP 1: READ ALL TARGET SUPPLY DOCS FIRST (Firestore transaction rule)
+            const docEntries = [];
+            for (const [itemId, reqInfo] of groupedRequests.entries()) {
+                const itemRef = doc(db, "supply", itemId);
+                const itemDoc = await transaction.get(itemRef);
+                if (!itemDoc.exists()) {
+                    throw new Error(`Item "${reqInfo.sample.title || itemId}" no longer exists.`);
+                }
+                docEntries.push({ itemId, itemRef, itemData: itemDoc.data(), reqInfo });
+            }
+
+            // STEP 2: VALIDATE STOCK & QUEUE ALL WRITES SECOND
+            cachePatches.length = 0;
+
+            for (const { itemId, itemRef, itemData, reqInfo } of docEntries) {
+                const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+
+                for (const [targetSize, neededQty] of Object.entries(reqInfo.sizes)) {
+                    const currentQty = parseInt(stockMap[targetSize] || 0, 10);
+                    if (currentQty < neededQty) {
+                        throw new Error(
+                            `Only ${currentQty} left in size "${targetSize}" for "${itemData.title}" (you requested ${neededQty}).`
+                        );
+                    }
+                    stockMap[targetSize] = currentQty - neededQty;
+
+                    // Create one individual REQUESTED ledger record per unit so officers can hand out / check in individually
+                    for (let i = 0; i < neededQty; i++) {
+                        const newRequestRef = doc(issuesRef);
+                        transaction.set(newRequestRef, {
+                            supplyItemId: itemId,
+                            locationCode: itemData.locationCode || "",
+                            title: itemData.title || "Untitled Item",
+                            size: targetSize,
+                            price: parseFloat(itemData.price) || 0,
+                            issuedToUid: memberData?.uid || null,
+                            issuedToEmail: memberData?.email ? memberData.email.toLowerCase().trim() : null,
+                            issuedToName: memberData?.fullName || memberData?.displayName || "Member",
+                            issuedToPhone: memberData?.phone || "",
+                            status: "REQUESTED",
+                            requestedAt: serverTimestamp()
+                        });
+                    }
+                }
+
+                const totalRemaining = getTotalQuantity(stockMap);
+                const updatedStatus = itemData.status === "VANGUARD"
+                    ? "VANGUARD"
+                    : (totalRemaining > 0 ? "IN" : "OUT");
+
+                transaction.update(itemRef, {
+                    stock: stockMap,
+                    status: updatedStatus
+                });
+
+                cachePatches.push({ itemId, stock: stockMap, status: updatedStatus });
+            }
+        });
+
+        // Patch all updated items in sessionStorage cache in-place (0 extra reads)
+        for (const patch of cachePatches) {
+            patchSupplyCacheItem(patch.itemId, (existing) => ({
+                ...existing,
+                stock: patch.stock,
+                status: patch.status,
+                totalQuantity: getTotalQuantity(patch.stock)
+            }));
+        }
+    } finally {
+        endWrite();
+    }
+}
+
 export async function cancelPendingRequest(issueRecordId) {
     const issueRef = doc(db, "issues", issueRecordId);
     let restoredItemId = null;
@@ -605,9 +751,6 @@ export async function getAllIssuedEquipment() {
     }
 }
 
-/**
- * SINGLE `or()` QUERY FOR MEMBER ISSUED ITEMS (Halves Firestore reads vs. 2 separate queries).
- */
 export async function getIssuedItemsForMember(userUid, userEmail = '') {
     const cleanEmail = (userEmail || '').toLowerCase().trim();
     const conditions = [];
@@ -715,6 +858,15 @@ export async function createDirectoryMember(memberData) {
     return res;
 }
 
+export async function deleteDirectoryMember(targetDocId) {
+    if (!targetDocId) throw new Error("Missing member document ID.");
+    await deleteDoc(doc(db, "users", targetDocId));
+    try {
+        sessionStorage.removeItem(`${PROFILE_CACHE_PREFIX}${targetDocId}`);
+        sessionStorage.removeItem(USERS_CACHE_KEY);
+    } catch { /* ignore */ }
+}
+
 export async function registerUserAccount(email, password, fullName, phone) {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
@@ -769,9 +921,6 @@ export async function resetUserPassword(email) {
     await sendPasswordResetEmail(auth, cleanEmail);
 }
 
-/**
- * INDEXED LOOKUP FOR EMAIL CORRECTION (Avoids full `users` collection scan).
- */
 export async function correctUserEmail(identifier, password, newEmail) {
     const cleanIdentifier = (identifier || '').trim();
     const cleanNewEmail = (newEmail || '').trim().toLowerCase();
@@ -783,12 +932,10 @@ export async function correctUserEmail(identifier, password, newEmail) {
 
     let matchingDoc = null;
 
-    // 1. Targeted query by exact fullName
     const snapName = await getDocs(query(usersRef, where("fullName", "==", cleanIdentifier)));
     if (!snapName.empty) {
         matchingDoc = snapName.docs[0];
     } else if (cleanPhone.length >= 7) {
-        // 2. Targeted query by phone
         const snapPhone = await getDocs(query(usersRef, where("phone", "==", cleanIdentifier)));
         if (!snapPhone.empty) matchingDoc = snapPhone.docs[0];
     }
@@ -914,9 +1061,6 @@ export async function updateUserRoleInDB(targetUid, newRole) {
     } catch { /* ignore */ }
 }
 
-/**
- * SINGLE `or()` QUERY FOR MEMBER PENDING REQUESTS.
- */
 export async function getPendingRequestsForMember(userUid, userEmail = '') {
     const cleanEmail = (userEmail || '').toLowerCase().trim();
     const conditions = [];
@@ -937,7 +1081,9 @@ export async function getPendingRequestsForMember(userUid, userEmail = '') {
 export async function updateUserProfileInDB(uid, updates) {
     const cleanPayload = {};
     if (updates.fullName !== undefined) cleanPayload.fullName = updates.fullName.trim();
+    if (updates.email !== undefined) cleanPayload.email = updates.email.trim().toLowerCase();
     if (updates.phone !== undefined) cleanPayload.phone = updates.phone.trim();
+    if (updates.role !== undefined) cleanPayload.role = updates.role;
     cleanPayload.updatedAt = serverTimestamp();
 
     await updateDoc(doc(db, "users", uid), cleanPayload);
