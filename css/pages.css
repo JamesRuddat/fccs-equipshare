@@ -184,21 +184,27 @@
     gap: 1.25rem;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 440px) {
     .catalog-grid {
         grid-template-columns: repeat(2, 1fr);
     }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
     .catalog-grid {
         grid-template-columns: repeat(3, 1fr);
     }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 724px) {
     .catalog-grid {
         grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+@media (min-width: 1070px) {
+    .catalog-grid {
+        grid-template-columns: repeat(5, 1fr);
     }
 }
 

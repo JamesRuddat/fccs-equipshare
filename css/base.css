@@ -106,7 +106,7 @@ table {
 }
 
 /* Custom Scrollbars */
-::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar { width: 10px; height: 30px;}
 ::-webkit-scrollbar-track { background: var(--chrome-dark-elevated); }
 ::-webkit-scrollbar-thumb { background: var(--text-subtle); border-radius: var(--radius-pill); }
 ::-webkit-scrollbar-thumb:hover { background: var(--shadow-dark); }
