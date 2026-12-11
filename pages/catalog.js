@@ -388,9 +388,12 @@ export function renderShopItems() {
     container.classList.remove('catalog-grid');
     const groups = {};
     filtered.forEach(item => {
-        const primaryCat = getPrimaryCategory(item);
-        if (!groups[primaryCat]) groups[primaryCat] = [];
-        groups[primaryCat].push(item);
+        const cats = getItemCategories(item);
+        const targetCats = cats.length > 0 ? Array.from(new Set(cats)) : ['Uncategorized'];
+        targetCats.forEach(cat => {
+            if (!groups[cat]) groups[cat] = [];
+            groups[cat].push(item);
+        });
     });
 
     const sortedCategoryNames = Object.keys(groups).sort(compareCategories);

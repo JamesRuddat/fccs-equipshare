@@ -59,17 +59,15 @@
     padding: 0;
 }
 
-html,
-body {
-    height: 100%;
+html {
     background-color: var(--bg-canvas);
     color: var(--text-main);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
 }
 
 body {
+    min-height: 100vh;
     display: flex;
     flex-direction: column;
 }
@@ -108,7 +106,7 @@ table {
 }
 
 /* Custom Scrollbars */
-::-webkit-scrollbar { width: 8px; height: 6px; }
+::-webkit-scrollbar { width: 10px; }
 ::-webkit-scrollbar-track { background: var(--chrome-dark-elevated); }
 ::-webkit-scrollbar-thumb { background: var(--text-subtle); border-radius: var(--radius-pill); }
 ::-webkit-scrollbar-thumb:hover { background: var(--shadow-dark); }
