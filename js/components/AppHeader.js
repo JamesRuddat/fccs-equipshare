@@ -1,8 +1,9 @@
 // /js/components/AppHeader.js - Smooth Role-Aware Navigation Header Shell (Pure CSS)
 import { AppState } from '/js/state.js';
 import { ROLES, PERMISSIONS, hasPermission } from '/js/roles.js';
+import { initAuth } from '/js/auth.js';
 
-const PARTIALS_STORAGE_KEY = 'Equipshare_partials_v3';
+const PARTIALS_STORAGE_KEY = 'Equipshare_partials_v4';
 
 const PartialCache = (() => {
     try {
@@ -34,9 +35,15 @@ class AppHeader extends HTMLElement {
             window.addEventListener('user-state-changed', () => this.updateUserNavState());
             window.addEventListener('cart-updated', () => this.syncBadges());
             window.addEventListener('requisition-updated', () => this.syncBadges());
+            document.addEventListener('click', (e) => {
+                if (!this.contains(e.target)) {
+                    this.querySelector('#user-account-menu')?.classList.add('is-hidden');
+                }
+            });
             this._hasStateListener = true;
         }
 
+        initAuth(() => this.updateUserNavState());
         this.updateUserNavState();
         this.loadPartials();
     }
@@ -47,6 +54,13 @@ class AppHeader extends HTMLElement {
 
     getRequisitionCount() {
         return (AppState.requisition || []).reduce((sum, item) => sum + (parseInt(item.quantity, 10) || 1), 0);
+    }
+
+    getDisplayLastName(user) {
+        if (!user) return 'Member';
+        if (user.lastName && user.lastName.trim()) return user.lastName.trim();
+        const parts = (user.fullName || '').trim().split(/\s+/).filter(Boolean);
+        return parts.length > 0 ? parts[parts.length - 1] : 'Member';
     }
 
     syncBadges() {
@@ -112,11 +126,14 @@ class AppHeader extends HTMLElement {
         this.startGuestSignupPromptTimer();
     }
 
-    getDesktopDynamicLinksHtml(user, canCheckOut, canManageSupply) {
+    getDesktopDynamicLinksHtml(canCheckOut, canManageSupply) {
         return `
             ${canCheckOut ? `
                 <a href="/pages/return.html" class="site-nav__link">
                     <i class="fa-solid fa-rotate-left"></i>Check-In
+                </a>
+                <a href="/pages/promotions.html" class="site-nav__link">
+                    <i class="fa-solid fa-award"></i>Promotions
                 </a>
             ` : ''}
             ${canManageSupply ? `
@@ -127,9 +144,9 @@ class AppHeader extends HTMLElement {
                     <i class="fa-solid fa-users"></i>Members
                 </a>
             ` : ''}
-            ${user ? `
-                <a href="/pages/profile.html" class="site-nav__link">
-                    <i class="fa-solid fa-user"></i>Profile
+            ${canCheckOut ? `
+                <a href="/pages/help.html" class="site-nav__link">
+                    <i class="fa-solid fa-circle-question"></i>Help
                 </a>
             ` : ''}
         `;
@@ -141,6 +158,9 @@ class AppHeader extends HTMLElement {
                 <a href="/pages/return.html" class="mobile-drawer__link">
                     <i class="fa-solid fa-rotate-left"></i> Check-In
                 </a>
+                <a href="/pages/promotions.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-award"></i> Promotions
+                </a>
             ` : ''}
             ${canManageSupply ? `
                 <a href="/pages/supply.html" class="mobile-drawer__link">
@@ -150,11 +170,24 @@ class AppHeader extends HTMLElement {
                     <i class="fa-solid fa-users"></i> Members
                 </a>
             ` : ''}
-            ${user ? `
-                <a href="/pages/profile.html" class="mobile-drawer__link">
-                    <i class="fa-solid fa-user"></i> My Profile &amp; Gear
+            ${canCheckOut ? `
+                <a href="/pages/help.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-circle-question"></i> Help &amp; Training
                 </a>
             ` : ''}
+            <hr style="border: none; border-top: 1px solid #334155; margin: 0.25rem 0;">
+            ${user ? `
+                <a href="/pages/profile.html" class="mobile-drawer__link">
+                    <i class="fa-solid fa-user"></i> Profile &amp; Issued Gear (${this.getDisplayLastName(user)})
+                </a>
+                <button type="button" id="btn-mobile-user-logout" class="mobile-drawer__link" style="width: 100%; text-align: left; color: #f87171;">
+                    <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+                </button>
+            ` : `
+                <button type="button" id="btn-mobile-open-auth" class="mobile-drawer__link" style="width: 100%; text-align: left; color: #84cc16; font-weight: 700;">
+                    <i class="fa-solid fa-right-to-bracket"></i> Sign In
+                </button>
+            `}
         `;
     }
 
@@ -190,7 +223,7 @@ class AppHeader extends HTMLElement {
                             </a>
 
                             <div id="nav-dynamic-links" class="site-nav__group">
-                                ${this.getDesktopDynamicLinksHtml(user, canCheckOut, canManageSupply)}
+                                ${this.getDesktopDynamicLinksHtml(canCheckOut, canManageSupply)}
                             </div>
                         </nav>
 
@@ -253,7 +286,7 @@ class AppHeader extends HTMLElement {
 
         const dynamicNav = this.querySelector('#nav-dynamic-links');
         if (dynamicNav) {
-            dynamicNav.innerHTML = this.getDesktopDynamicLinksHtml(user, canCheckOut, canManageSupply);
+            dynamicNav.innerHTML = this.getDesktopDynamicLinksHtml(canCheckOut, canManageSupply);
         }
 
         const reqWrapper = this.querySelector('#requisition-btn-wrapper');
@@ -275,28 +308,72 @@ class AppHeader extends HTMLElement {
     }
 
     getUserNavContent(user) {
-        return user ? `
-            <div class="header-user">
-                <a href="/pages/profile.html" class="header-user__info" title="View Profile & Issued Gear">
-                    <span class="header-user__name">${user.fullName || 'Member'}</span>
-                    <span class="header-user__role">${(user.role || ROLES.MEMBER).replace(/_/g, ' ')}</span>
-                </a>
-                <button id="btn-user-logout" title="Sign Out" class="header-logout-btn">
-                    <i class="fa-solid fa-right-from-bracket"></i>
+        if (!user) {
+            return `
+                <button id="btn-open-auth-modal" class="btn btn--primary">
+                    <i class="fa-solid fa-right-to-bracket"></i> Sign In
                 </button>
+            `;
+        }
+
+        const shortName = this.getDisplayLastName(user);
+        const roleLabel = (user.role || ROLES.MEMBER).replace(/_/g, ' ');
+
+        return `
+            <div class="header-user-dropdown" style="position: relative;">
+                <button type="button" id="btn-user-menu-toggle" class="header-user" title="${user.fullName || shortName}" style="display: flex; align-items: center; gap: 0.40rem; padding: 0.30rem 0.6rem; border-radius: var(--radius-md); background: var(--chrome-dark-elevated);">
+                    <div class="header-user__info" style="display: block; text-align: right;">
+                        <span class="header-user__name">${shortName}</span>
+                        <span class="header-user__role">${roleLabel}</span>
+                    </div>
+                    <i class="fa-solid fa-chevron-down" style="font-size: 0.625rem; color: #94a3b8;"></i>
+                </button>
+
+                <div id="user-account-menu" class="is-hidden" style="position: absolute; right: 0; top: calc(100% + 0.45rem); min-width: 12.5rem; background: var(--bg-canvas); color: var(--text-main); border-radius: var(--radius-md); box-shadow: 0 12px 28px rgba(0,0,0,0.28); padding: 0.4rem; z-index: 60; display: flex; flex-direction: column; gap: 0.2rem;">
+                    <div style="padding: 0.35rem 0.65rem; font-size: 0.6875rem; font-weight: 700; color: var(--text-subtle);">
+                        ${user.fullName || shortName}
+                    </div>
+                    <a href="/pages/profile.html" class="mobile-drawer__link" style="color: var(--text-main); border-radius: var(--radius-sm);">
+                        <i class="fa-solid fa-user"></i> Profile &amp; Issued Gear
+                    </a>
+                    <hr style="border: none; border-top: 1px solid rgba(0,0,0,0.08); margin: 0.15rem 0;">
+                    <button type="button" id="btn-user-logout" class="mobile-drawer__link" style="width: 100%; text-align: left; color: var(--status-danger); border-radius: var(--radius-sm);">
+                        <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+                    </button>
+                </div>
             </div>
-        ` : `
-            <button id="btn-open-auth-modal" class="btn btn--primary">
-                <i class="fa-solid fa-right-to-bracket"></i> Sign In
-            </button>
         `;
     }
 
     setupAuthAndNavListeners() {
         const mobileCheck = this.querySelector('#mobile-menu-check');
+        const mobileMenu = this.querySelector('#mobile-menu');
         if (mobileCheck) {
             mobileCheck.onchange = () => {
-                this.querySelector('#mobile-menu')?.classList.toggle('is-hidden', !mobileCheck.checked);
+                mobileMenu?.classList.toggle('is-hidden', !mobileCheck.checked);
+            };
+        }
+
+        const closeMobileDrawer = () => {
+            if (mobileCheck) mobileCheck.checked = false;
+            mobileMenu?.classList.add('is-hidden');
+        };
+
+        const btnCartToggle = this.querySelector('#btn-cart-toggle');
+        const cartDrawer = this.querySelector('#cart-drawer');
+        if (btnCartToggle && cartDrawer) {
+            btnCartToggle.onclick = () => {
+                cartDrawer.classList.toggle('hidden');
+                cartDrawer.classList.toggle('is-hidden');
+            };
+        }
+
+        const btnUserMenu = this.querySelector('#btn-user-menu-toggle');
+        const userAccountMenu = this.querySelector('#user-account-menu');
+        if (btnUserMenu && userAccountMenu) {
+            btnUserMenu.onclick = (e) => {
+                e.stopPropagation();
+                userAccountMenu.classList.toggle('is-hidden');
             };
         }
 
@@ -304,6 +381,14 @@ class AppHeader extends HTMLElement {
         const btnOpenAuth = this.querySelector('#btn-open-auth-modal');
         if (btnOpenAuth) {
             btnOpenAuth.onclick = () => authModal?.classList.remove('hidden', 'is-hidden');
+        }
+
+        const btnMobileOpenAuth = this.querySelector('#btn-mobile-open-auth');
+        if (btnMobileOpenAuth) {
+            btnMobileOpenAuth.onclick = () => {
+                closeMobileDrawer();
+                authModal?.classList.remove('hidden', 'is-hidden');
+            };
         }
 
         const btnCloseAuth = this.querySelector('#btn-close-auth-modal');
@@ -320,6 +405,15 @@ class AppHeader extends HTMLElement {
         const btnLogout = this.querySelector('#btn-user-logout');
         if (btnLogout) {
             btnLogout.onclick = () => {
+                userAccountMenu?.classList.add('is-hidden');
+                if (window.handleUserLogout) window.handleUserLogout();
+            };
+        }
+
+        const btnMobileLogout = this.querySelector('#btn-mobile-user-logout');
+        if (btnMobileLogout) {
+            btnMobileLogout.onclick = () => {
+                closeMobileDrawer();
                 if (window.handleUserLogout) window.handleUserLogout();
             };
         }
@@ -347,6 +441,8 @@ class AppHeader extends HTMLElement {
         bindClick('#btn-goto-login-from-reset', () => showForm(loginForm, 'Sign In to EquipShare'));
         bindClick('#btn-goto-update-email', () => showForm(updateEmailForm, 'Correction: Update Email'));
         bindClick('#btn-goto-login-from-update', () => showForm(loginForm, 'Sign In to EquipShare'));
+        bindClick('#btn-google-auth-login', () => window.handleGoogleAuth && window.handleGoogleAuth());
+        bindClick('#btn-google-auth-reg', () => window.handleGoogleAuth && window.handleGoogleAuth());
 
         if (loginForm) {
             loginForm.onsubmit = (e) => {
@@ -380,24 +476,20 @@ class AppHeader extends HTMLElement {
     startGuestSignupPromptTimer(delayMs = 25000) {
         const PROMPT_KEY = 'equipshare_guest_prompt_shown';
 
-        // Never nag if already signed in, already prompted this session, or on the training page
         if (AppState.currentUser) return;
         if (sessionStorage.getItem(PROMPT_KEY) === 'true') return;
-        if (window.location.pathname.includes('training.html')) return;
+        if (window.location.pathname.includes('training.html') || window.location.pathname.includes('help.html')) return;
 
         clearTimeout(this._guestPromptTimer);
         this._guestPromptTimer = setTimeout(() => {
-            // Re-check auth state after the delay (Firebase auth may have resolved)
             if (AppState.currentUser) return;
             if (sessionStorage.getItem(PROMPT_KEY) === 'true') return;
 
             const authModal = this.querySelector('#auth-modal');
             if (!authModal || !authModal.classList.contains('is-hidden')) return;
 
-            // Mark as shown for this session
             sessionStorage.setItem(PROMPT_KEY, 'true');
 
-            // Switch directly to the Create Account form inside the auth modal
             const titleEl = this.querySelector('#auth-modal-title');
             const loginForm = this.querySelector('#login-form');
             const regForm = this.querySelector('#register-form');

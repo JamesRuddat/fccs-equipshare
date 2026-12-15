@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EquipShare | Promotion Gear Issue</title>
+    <link rel="icon" type="image/png" href="/assets/WI055 White Emblem.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/pages.css">
+
+    <script type="module" src="/js/components.js"></script>
+</head>
+<body>
+    <app-header></app-header>
+
+    <main class="page-container">
+        <!-- HERO BANNER -->
+        <section class="hero-banner" style="--hero-bg: url('/assets/Drill.jpg');">
+            <div>
+                <h1 class="hero-banner__title"><i class="fa-solid fa-award" style="color:var(--brand-accent);"></i> Promotion Gear Issue</h1>
+                <p class="hero-banner__subtitle">
+                    Select rank insignia, ribbons, or uniform items and assign them directly to a member—even before they create an EquipShare account.
+                </p>
+            </div>
+            <div class="hero-counter">
+                <div id="promo-queue-count" class="hero-counter__value">0</div>
+                <div class="hero-counter__label">Items Queued</div>
+            </div>
+        </section>
+
+        <!-- ACCESS GUARD NOTICE (SHOWN IF NOT AUTHORIZED) -->
+        <div id="promo-unauthorized" class="card is-hidden" style="text-align:center; padding:2.5rem;">
+            <i class="fa-solid fa-lock" style="font-size:2rem; color:var(--status-danger); margin-bottom:0.75rem;"></i>
+            <h2 class="toolbar__title">Supply Officer Access Required</h2>
+            <p class="toolbar__subtitle" style="margin-bottom:1rem;">Only Supply Officers and Commanders can issue promotion items.</p>
+            <a href="/pages/catalog.html" class="btn btn--primary">Return to Catalog</a>
+        </div>
+
+        <!-- MAIN WORKSPACE -->
+        <div id="promo-workspace" class="split-grid split-grid--7-5">
+            <!-- LEFT: PICK PROMOTION ITEMS FROM INVENTORY -->
+            <section class="card" style="display:flex; flex-direction:column; gap:1rem;">
+                <div class="toolbar">
+                    <div>
+                        <h2 class="toolbar__title">1. Select Promotion Items</h2>
+                        <p class="toolbar__subtitle">Filter by rank, insignia, or uniform gear in stock.</p>
+                    </div>
+                </div>
+
+                <div class="filter-bar">
+                    <div class="search-field" style="max-width:none;">
+                        <i class="fa-solid fa-magnifying-glass search-field__icon"></i>
+                        <input type="search" id="promo-item-search" placeholder="Search insignia, rank, ribbons, or tag..." class="search-field__input">
+                    </div>
+                    <select id="promo-category-filter" class="form-select filter-select">
+                        <option value="ALL">All Categories</option>
+                    </select>
+                </div>
+
+                <div id="promo-items-list" style="display:flex; flex-direction:column; gap:0.5rem; max-height:36rem; overflow-y:auto;">
+                    <p class="table-empty-cell">Loading supply inventory...</p>
+                </div>
+            </section>
+
+            <!-- RIGHT: ASSIGN TO MEMBER & ISSUE -->
+            <section class="card" style="display:flex; flex-direction:column; gap:1rem; align-self:start;">
+                <div>
+                    <h2 class="toolbar__title">2. Assign to Member</h2>
+                    <p class="toolbar__subtitle">Pick an existing member or enter their name to hold until signup.</p>
+                </div>
+
+                <!-- MODE TOGGLE: EXISTING DIRECTORY VS NEW/PRE-ACCOUNT MEMBER -->
+                <div class="segmented-tabs" style="width:100%;">
+                    <button type="button" id="btn-mode-new-member" class="segmented-tabs__btn is-active">
+                        <i class="fa-solid fa-user-plus"></i> Type Member Name
+                    </button>
+                    <button type="button" id="btn-mode-existing-member" class="segmented-tabs__btn">
+                        <i class="fa-solid fa-users"></i> Existing Member
+                    </button>
+                </div>
+
+                <!-- EXISTING MEMBER PICKER -->
+                <div id="existing-member-panel" class="form-group is-hidden">
+                    <label class="form-label" for="promo-member-select">Select Member from Roster</label>
+                    <select id="promo-member-select" class="form-select">
+                        <option value="">-- Choose a Member --</option>
+                    </select>
+                </div>
+
+                <!-- MEMBER DETAILS FORM -->
+                <form id="promo-issue-form" style="display:flex; flex-direction:column; gap:0.85rem;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
+                        <div class="form-group">
+                            <label class="form-label" for="promo-first-name">First Name *</label>
+                            <input type="text" id="promo-first-name" required placeholder="Jane" class="form-input">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="promo-last-name">Last Name *</label>
+                            <input type="text" id="promo-last-name" required placeholder="Smith" class="form-input">
+                        </div>
+                    </div>
+
+                    <p style="font-size:0.6875rem; color:var(--text-muted); margin-top:-0.35rem;">
+                        <i class="fa-solid fa-link"></i> Gear is held under the member's name and links automatically when they create an account.
+                    </p>
+
+                    <div class="form-group">
+                        <label class="form-label" for="promo-note">Promotion / Achievement Note (Optional)</label>
+                        <input type="text" id="promo-note" placeholder="e.g. Wright Brothers Award / C/SSgt Promotion" class="form-input">
+                    </div>
+
+                    <!-- QUEUED ITEMS SUMMARY -->
+                    <div class="well" style="display:flex; flex-direction:column; gap:0.5rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span class="form-label">Queued Promotion Gear</span>
+                            <button type="button" id="btn-clear-promo-queue" class="vanguard-link" style="font-size:0.6875rem;">Clear All</button>
+                        </div>
+                        <div id="promo-queued-items" style="display:flex; flex-direction:column; gap:0.35rem;">
+                            <p class="member-gear-empty">No items added yet. Click "+ Add" on items to the left.</p>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding-top:0.5rem; border-top:1px solid rgba(0,0,0,0.08); font-size:0.75rem; font-weight:800;">
+                            <span>Total Replacement Value</span>
+                            <span id="promo-total-value" class="font-mono">$0.00</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="btn-submit-promotion" class="btn btn--primary btn--block">
+                        <i class="fa-solid fa-award"></i> Transfer &amp; Issue Promotion Gear
+                    </button>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <app-footer></app-footer>
+    <script type="module" src="/pages/promotions.js"></script>
+</body>
+</html>

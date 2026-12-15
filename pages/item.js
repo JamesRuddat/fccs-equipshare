@@ -9,8 +9,16 @@ let activeItem = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
     initAuth();
+    window.addEventListener('cart-updated', syncDetailCartControls);
     await loadItemDetails();
 });
+
+function isCustomCategoryItem(item) {
+    const cats = Array.isArray(item.categories)
+        ? item.categories
+        : [item.categories || item.category].filter(Boolean);
+    return cats.some(c => String(c).trim().toLowerCase() === 'custom');
+}
 
 async function revealShowcase(item) {
     bindItemData(item);
@@ -57,6 +65,34 @@ async function loadItemDetails() {
     }
 }
 
+function getCartQuantityForSelection(item, selectedSize) {
+    if (!item || !Array.isArray(AppState.cart)) return 0;
+    const match = AppState.cart.find(
+        c => (c.id === item.id || c.locationCode === item.locationCode) && (c.selectedSize || 'OS') === selectedSize
+    );
+    return match ? (parseInt(match.quantity, 10) || 1) : 0;
+}
+
+function syncDetailCartControls() {
+    if (!activeItem) return;
+
+    const sizeSelect = document.getElementById('item-size-select');
+    const addBtn = document.getElementById('btn-add-to-cart-detail');
+    const removeBtn = document.getElementById('btn-remove-from-cart-detail');
+    if (!addBtn) return;
+
+    const selectedSize = sizeSelect ? sizeSelect.value : 'OS';
+    const inCartQty = getCartQuantityForSelection(activeItem, selectedSize);
+
+    if (inCartQty > 0) {
+        addBtn.innerHTML = `<i class="fa-solid fa-plus"></i> <span>Add Another (${inCartQty} in Cart)</span>`;
+        removeBtn?.classList.remove('is-hidden');
+    } else {
+        addBtn.innerHTML = `<i class="fa-solid fa-cart-plus"></i> <span>Add to Cart</span>`;
+        removeBtn?.classList.add('is-hidden');
+    }
+}
+
 function bindItemData(item) {
     const stockMap = item.stock || { "OS": 1 };
     const rawEntries = Object.entries(stockMap);
@@ -67,8 +103,12 @@ function bindItemData(item) {
     const totalQty = stockEntries.reduce((sum, [, qty]) => sum + (parseInt(qty, 10) || 0), 0);
     const firstInStockSize = stockEntries.find(([, qty]) => (parseInt(qty, 10) || 0) > 0)?.[0];
     const isHidden = item.hideFromCatalog === true || item.hideFromCatalog === 'true';
+    const isCustom = isCustomCategoryItem(item);
     const isAvailable = totalQty > 0 && item.status !== 'VANGUARD' && !isHidden;
     const rawPrice = parseFloat(item.price) || 0;
+    const externalUrl = item.vanguardUrl && item.vanguardUrl.trim() !== ''
+        ? item.vanguardUrl.trim()
+        : (isCustom ? '' : 'https://www.vanguardmil.com');
 
     document.getElementById('detail-title').textContent = item.title || 'Untitled Item';
     document.getElementById('detail-location-tag').textContent = item.locationCode || 'N/A';
@@ -88,6 +128,9 @@ function bindItemData(item) {
     if (isHidden) {
         statusBadge.textContent = 'Unit Property';
         statusBadge.className = 'badge badge--issued item-detail-badge';
+    } else if (isCustom && !isAvailable) {
+        statusBadge.textContent = 'Custom Order';
+        statusBadge.className = 'badge badge--neutral item-detail-badge';
     } else if (isAvailable) {
         statusBadge.textContent = `${totalQty} In Stock`;
         statusBadge.className = 'badge badge--in item-detail-badge';
@@ -115,33 +158,75 @@ function bindItemData(item) {
         return `<option value="${size}" ${count <= 0 || isHidden ? 'disabled' : ''} ${selectedAttr}>${label} (${count > 0 ? count + ' available' : 'Out of Supply'})</option>`;
     }).join('');
 
+    sizeSelect.onchange = syncDetailCartControls;
+
     const inStockActions = document.getElementById('in-stock-actions');
     const unitOnlyNotice = document.getElementById('unit-only-notice');
     const vanguardBtn = document.getElementById('btn-vanguard-link');
 
     if (isHidden) {
         inStockActions?.classList.add('is-hidden');
-        vanguardBtn?.classList.add('is-hidden');
+        if (externalUrl && vanguardBtn) {
+            vanguardBtn.classList.remove('is-hidden');
+            vanguardBtn.href = externalUrl;
+            vanguardBtn.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> <span>View Item Link</span>`;
+        } else {
+            vanguardBtn?.classList.add('is-hidden');
+        }
         unitOnlyNotice?.classList.remove('is-hidden');
     } else if (isAvailable) {
         inStockActions?.classList.remove('is-hidden');
         vanguardBtn?.classList.add('is-hidden');
         unitOnlyNotice?.classList.add('is-hidden');
+    } else if (isCustom) {
+        inStockActions?.classList.add('is-hidden');
+        unitOnlyNotice?.classList.add('is-hidden');
+        if (externalUrl && vanguardBtn) {
+            vanguardBtn.classList.remove('is-hidden');
+            vanguardBtn.href = externalUrl;
+            vanguardBtn.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> <span>Order Custom Item</span>`;
+        } else {
+            vanguardBtn?.classList.add('is-hidden');
+        }
     } else {
         inStockActions?.classList.add('is-hidden');
         unitOnlyNotice?.classList.add('is-hidden');
         vanguardBtn?.classList.remove('is-hidden');
-        vanguardBtn.href = item.vanguardUrl || 'https://www.vanguardmil.com';
+        vanguardBtn.href = externalUrl;
     }
 
-    document.getElementById('btn-add-to-cart-detail').onclick = () => {
-        if (isHidden) return;
-        const selectedSize = sizeSelect ? sizeSelect.value : 'OS';
-        const qtyInput = document.getElementById('detail-qty-input');
-        const quantity = qtyInput ? Math.max(1, parseInt(qtyInput.value, 10) || 1) : 1;
+    // Ensure a Remove from Cart button exists right beside Add to Cart
+    let removeBtn = document.getElementById('btn-remove-from-cart-detail');
+    const addBtn = document.getElementById('btn-add-to-cart-detail');
+    if (!removeBtn && addBtn && addBtn.parentElement) {
+        removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.id = 'btn-remove-from-cart-detail';
+        removeBtn.className = 'btn btn--neu is-hidden';
+        removeBtn.title = 'Remove 1 from cart';
+        removeBtn.innerHTML = `<i class="fa-solid fa-minus"></i> <span>Remove 1</span>`;
+        addBtn.parentElement.appendChild(removeBtn);
+    }
 
-        addToCart(item, selectedSize, quantity);
-    };
+    if (addBtn) {
+        addBtn.onclick = () => {
+            if (isHidden) return;
+            const selectedSize = sizeSelect ? sizeSelect.value : 'OS';
+            const qtyInput = document.getElementById('detail-qty-input');
+            const quantity = qtyInput ? Math.max(1, parseInt(qtyInput.value, 10) || 1) : 1;
+
+            addToCart(item, selectedSize, quantity);
+        };
+    }
+
+    if (removeBtn) {
+        removeBtn.onclick = () => {
+            const selectedSize = sizeSelect ? sizeSelect.value : 'OS';
+            removeOneFromCart(item, selectedSize);
+        };
+    }
+
+    syncDetailCartControls();
 }
 
 function renderRelatedItems(currentItem, allItems) {
@@ -189,11 +274,14 @@ function renderRelatedItems(currentItem, allItems) {
             : `<span class="badge badge--out">Out</span>`;
 
         const priceLine = isAvailable
-            ? `<div class="product-card__price-row">
-                   <span class="product-card__price">$0.00</span>
-                   <span class="product-card__retail">$${rawPrice.toFixed(2)}</span>
+            ? `<div class="product-card__price-row" style="align-items: center; justify-content: space-between;">
+                   <span class="product-card__price">$${rawPrice.toFixed(2)} <small style="font-weight:500; color:var(--text-muted);">value</small></span>
+                   <span class="badge badge--in">Free Loan</span>
                </div>`
-            : `<span class="product-card__price">$${rawPrice.toFixed(2)}</span>`;
+            : `<div class="product-card__price-row" style="align-items: center; justify-content: space-between;">
+                   <span class="product-card__price">$${rawPrice.toFixed(2)}</span>
+                   <span class="product-card__muted">Retail Est.</span>
+               </div>`;
 
         return `
             <a href="/pages/item.html?id=${encodeURIComponent(rel.id || rel.locationCode)}"
@@ -225,7 +313,7 @@ function addToCart(item, selectedSize, quantity) {
     if (!AppState.cart) AppState.cart = [];
 
     const existingIndex = AppState.cart.findIndex(
-        c => (c.id === item.id || c.locationCode === item.locationCode) && c.selectedSize === selectedSize
+        c => (c.id === item.id || c.locationCode === item.locationCode) && (c.selectedSize || 'OS') === selectedSize
     );
 
     if (existingIndex >= 0) {
@@ -241,7 +329,25 @@ function addToCart(item, selectedSize, quantity) {
     }
 
     saveCart();
-    window.dispatchEvent(new CustomEvent('cart-updated'));
+}
+
+function removeOneFromCart(item, selectedSize) {
+    if (!Array.isArray(AppState.cart)) return;
+
+    const existingIndex = AppState.cart.findIndex(
+        c => (c.id === item.id || c.locationCode === item.locationCode) && (c.selectedSize || 'OS') === selectedSize
+    );
+
+    if (existingIndex === -1) return;
+
+    if (AppState.cart[existingIndex].quantity > 1) {
+        AppState.cart[existingIndex].quantity -= 1;
+    } else {
+        AppState.cart.splice(existingIndex, 1);
+    }
+
+    saveCart();
+    showToast(`Removed 1x ${item.title} (${selectedSize}) from cart.`);
 }
 
 function showError(title, message) {

@@ -6,11 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#0f172a">
-    <title>EquipShare | Supply Management</title>
+    <title>EquipShare | Pending Supply Requests</title>
     <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/base.css">
     <link rel="stylesheet" href="/css/components.css">
     <link rel="stylesheet" href="/css/pages.css">
@@ -26,318 +26,55 @@
         <!-- HERO BANNER -->
         <section class="hero-banner" style="--hero-bg: url('/assets/Snow.jpg');">
             <div>
-                <h1 class="hero-banner__title">Management Dashboard</h1>
+                <h1 class="hero-banner__title">Pending Supply Requests</h1>
                 <p class="hero-banner__subtitle">
-                    Manage inventory stock, titles, locations, quantities, and pending member requests.
+                    Review member equipment reservations, hand out gear at supply, or cancel requests to return items to stock.
                 </p>
+            </div>
+
+            <div class="hero-counter">
+                <div id="pending-queue-count" class="hero-counter__value">0</div>
+                <div class="hero-counter__label">Pending Orders</div>
             </div>
         </section>
 
-        <!-- SUPPLY MASTER LOG -->
-        <section id="tab-content-supply" class="space-y-4">
-            <div class="card toolbar">
+        <!-- PENDING MEMBER REQUESTS QUEUE -->
+        <section class="card space-y-4">
+            <div class="toolbar">
                 <div class="search-field">
                     <i class="fa-solid fa-magnifying-glass search-field__icon"></i>
-                    <input type="text" id="admin-table-search" placeholder="Search tag, title, category..."
+                    <input type="text" id="pending-search-input" placeholder="Search member, email, item, or tag..."
                         class="form-input search-field__input">
                 </div>
 
                 <div class="toolbar__actions">
-                    <select id="admin-status-filter" class="form-select filter-select">
-                        <option value="ALL">All Items</option>
-                        <option value="IN">In Stock</option>
-                        <option value="OUT">Out of Supply</option>
-                        <option value="VANGUARD">Vanguard Only</option>
-                    </select>
-
-                    <button type="button" id="btn-open-bulk-import" class="btn btn--indigo">
-                        <i class="fa-solid fa-file-import"></i> Bulk Edits
-                    </button>
-                    <button type="button" id="btn-add-item-slot" class="btn btn--primary">
-                        <i class="fa-solid fa-plus"></i> New Item
-                    </button>
+                    <a href="/pages/catalog.html" class="btn btn--neu">
+                        <i class="fa-solid fa-store"></i> Manage Inventory in Catalog
+                    </a>
                 </div>
             </div>
 
-            <!-- PENDING MEMBER REQUESTS QUEUE -->
-            <div class="card">
-                <div class="section-header">
-                    <h3 class="section-header__title">
-                        <i class="fa-solid fa-clock"></i> Pending Requests
-                    </h3>
-                </div>
-                <div class="table-scroll">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Tag</th>
-                                <th>Item</th>
-                                <th>Requested By</th>
-                                <th>Requested Size</th>
-                                <th style="text-align:right;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="pending-orders-table-body">
-                            <tr>
-                                <td colspan="5" style="text-align:center; padding:1.5rem;">Loading pending requests...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- INVENTORY TABLE -->
-            <div class="table-wrap">
-                <div class="table-scroll">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th style="width:3rem;">Image</th>
-                                <th>Tag</th>
-                                <th>Area</th>
-                                <th>Item</th>
-                                <th>Sizes / Stock</th>
-                                <th>Status</th>
-                                <th style="text-align:right;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="admin-table-body">
-                            <tr>
-                                <td colspan="7" style="text-align:center; padding:1.5rem;">Loading inventory...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Tag</th>
+                            <th>Item</th>
+                            <th>Requested By</th>
+                            <th>Phone</th>
+                            <th>Requested Size</th>
+                            <th style="text-align:right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pending-orders-table-body">
+                        <tr>
+                            <td colspan="6" style="text-align:center; padding:1.5rem;">Loading pending requests...</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </section>
     </main>
-
-    <!-- BULK SPREADSHEET & JSON EXPORT / IMPORT MODAL -->
-    <div id="bulk-import-modal" class="modal-backdrop is-hidden no-print">
-        <div class="modal-dialog" style="max-width:68rem;">
-            <div class="modal-header">
-                <h3 class="section-header__title"><i class="fa-solid fa-table"></i> Bulk Inventory Editor (Spreadsheet &amp; JSON)</h3>
-                <button type="button" id="btn-close-bulk-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="modal-body">
-                <!-- SAFETY WARNING & UNLOCK GATE -->
-                <div class="notice-amber" style="display:flex; flex-direction:column; gap:0.65rem;">
-                    <div>
-                        <strong><i class="fa-solid fa-triangle-exclamation"></i> Warning: Direct Inventory Editor</strong><br>
-                        Editing here directly overwrites live Firestore inventory records. Keep existing IDs to update items in-place, or add new rows to create items.
-                    </div>
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
-                        <span id="bulk-lock-status" class="badge badge--low">
-                            <i class="fa-solid fa-lock"></i> Editor Locked
-                        </span>
-                        <button type="button" id="btn-unlock-bulk-editor" class="btn btn--amber">
-                            <i class="fa-solid fa-unlock-keyhole"></i> I Understand — Unlock Editor
-                        </button>
-                    </div>
-                </div>
-
-                <!-- MODE TABS & EXPORT CONTROLS -->
-                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
-                    <div class="segmented-tabs">
-                        <button type="button" id="tab-bulk-sheet" class="segmented-tabs__btn is-active">
-                            <i class="fa-solid fa-table-cells"></i> Spreadsheet
-                        </button>
-                        <button type="button" id="tab-bulk-json" class="segmented-tabs__btn">
-                            <i class="fa-solid fa-code"></i> Raw .JSON
-                        </button>
-                    </div>
-
-                    <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
-                        <button type="button" id="btn-export-bulk-csv" class="btn btn--neu">
-                            <i class="fa-solid fa-file-excel"></i> Download Excel (.csv)
-                        </button>
-                        <button type="button" id="btn-export-bulk-array" class="btn btn--neu">
-                            <i class="fa-solid fa-copy"></i> Copy JSON
-                        </button>
-                    </div>
-                </div>
-
-                <!-- SPREADSHEET VIEW -->
-                <div id="bulk-sheet-container" style="display:flex; flex-direction:column; gap:0.5rem;">
-                    <div class="table-wrap">
-                        <div class="table-scroll" style="max-height:22rem;">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th style="width:5.5rem;">Tag</th>
-                                        <th style="width:7.5rem;">Area</th>
-                                        <th style="min-width:11rem;">Title</th>
-                                        <th style="width:8.5rem;">Categories</th>
-                                        <th style="width:5rem;">Price ($)</th>
-                                        <th style="min-width:11rem;">Stock (e.g. 38R: 4)</th>
-                                        <th style="min-width:10rem;">Image URL / Path</th>
-                                        <th style="min-width:10rem;">Vanguard URL</th>
-                                        <th style="width:3.5rem; text-align:center;">Hide</th>
-                                        <th style="width:2.5rem;"></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="bulk-sheet-tbody"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <button type="button" id="btn-add-bulk-sheet-row" disabled class="btn btn--neu" style="align-self:flex-start;">
-                        <i class="fa-solid fa-plus"></i> Add New Row
-                    </button>
-                </div>
-
-                <!-- RAW JSON VIEW -->
-                <textarea id="bulk-import-textarea" rows="12" disabled class="form-textarea font-mono is-hidden" style="white-space:pre;"></textarea>
-            </div>
-
-            <!-- FOOTER: CANCEL, UPLOAD CSV & SAVE ALL CHANGES -->
-            <div class="modal-footer" style="justify-content:space-between;">
-                <button type="button" id="btn-cancel-bulk-modal" class="btn btn--neu">Cancel</button>
-
-                <div style="display:flex; align-items:center; gap:0.5rem;">
-                    <label for="input-import-bulk-csv" id="lbl-import-bulk-csv" class="btn btn--neu" style="opacity:0.45; pointer-events:none; cursor:not-allowed;">
-                        <i class="fa-solid fa-file-arrow-up"></i> Upload .csv
-                    </label>
-                    <input type="file" id="input-import-bulk-csv" accept=".csv" disabled class="is-hidden">
-
-                    <button type="button" id="btn-run-bulk-import" disabled class="btn btn--indigo">
-                        <i class="fa-solid fa-cloud-arrow-up"></i> Save All Changes
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- DIRECT ISSUE GEAR MODAL -->
-    <div id="direct-issue-modal" class="modal-backdrop is-hidden">
-        <div class="modal-dialog">
-            <div class="modal-header">
-                <h3 class="section-header__title"><i class="fa-solid fa-hand-holding-hand"></i> Direct Issue Gear</h3>
-                <button type="button" id="btn-close-direct-issue-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form id="direct-issue-form" class="modal-body">
-                <div class="form-group">
-                    <label class="form-label">Item</label>
-                    <div id="direct-issue-item-title" class="well font-mono"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Select Size</label>
-                    <select id="direct-issue-size-select" class="form-select"></select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Assign To Member</label>
-                    <select id="direct-issue-member-select" class="form-select" required></select>
-                </div>
-                <div class="modal-footer" style="padding:0; border:none;">
-                    <button type="button" id="btn-cancel-direct-issue-modal" class="btn btn--neu">Cancel</button>
-                    <button type="submit" id="btn-submit-direct-issue" class="btn btn--indigo">
-                        <i class="fa-solid fa-check"></i> Confirm &amp; Issue Gear
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- UNIFIED ITEM MODAL (ADD & EDIT) -->
-    <div id="item-modal" class="modal-backdrop is-hidden">
-        <div class="modal-dialog">
-            <div class="modal-header">
-                <div>
-                    <h3 id="modal-title" class="section-header__title">Add New Item</h3>
-                    <p class="toolbar__subtitle">Configure tag, pricing, categories, and size inventory</p>
-                </div>
-                <button type="button" id="btn-close-item-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <form id="item-form" class="modal-body">
-                <input type="hidden" id="form-doc-id">
-
-                <div class="form-group">
-                    <label class="form-label">Title *</label>
-                    <input type="text" id="form-title" required placeholder="e.g. Short Sleeve Blues Shirt - Male" class="form-input">
-                </div>
-
-                <div class="grid-3">
-                    <div class="form-group">
-                        <label class="form-label">Tag (AA-00) *</label>
-                        <input type="text" id="form-location-code" required placeholder="A1-04" class="form-input font-mono">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Area</label>
-                        <input type="text" id="form-location" placeholder="Rack 2" class="form-input">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Value ($)</label>
-                        <input type="number" step="0.01" id="form-price" placeholder="45.00" class="form-input">
-                    </div>
-                </div>
-
-                <!-- Categories -->
-                <div class="form-group">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <label class="form-label">Categories</label>
-                        <button type="button" id="btn-toggle-cat-edit" class="vanguard-link" style="text-decoration:none;">
-                            <span id="label-cat-edit-toggle">Edit Names</span>
-                        </button>
-                    </div>
-                    <div id="category-checkboxes-container" class="pill-group"></div>
-                    <div id="category-inline-editor" class="is-hidden space-y-2"></div>
-                    <div style="display:flex; gap:0.5rem; margin-top:0.25rem;">
-                        <input type="text" id="input-new-category" placeholder="Add new category..." class="form-input">
-                        <button type="button" id="btn-add-new-category" class="btn btn--neu">+ Add</button>
-                    </div>
-                </div>
-
-                <!-- Sizes & Stock -->
-                <div class="form-group">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                        <label class="form-label">Sizes &amp; Stock</label>
-                        <div style="display:flex; gap:0.5rem; font-size:0.6875rem;">
-                            <button type="button" id="preset-s-m-l" class="vanguard-link" style="text-decoration:none;">S-M-L</button>
-                            <button type="button" id="preset-ocp" class="vanguard-link" style="text-decoration:none;">OCP</button>
-                            <button type="button" id="preset-hats" class="vanguard-link" style="text-decoration:none;">Hats</button>
-                            <button type="button" id="preset-female" class="vanguard-link" style="text-decoration:none;">Female</button>
-                            <button type="button" id="preset-dress-shirts" class="vanguard-link" style="text-decoration:none;">Shirts</button>
-                        </div>
-                    </div>
-                    <div id="size-rows-container"></div>
-                    <button type="button" id="btn-add-size-row" class="btn btn--neu" style="align-self:flex-start;">
-                        <i class="fa-solid fa-plus"></i> Add Row
-                    </button>
-                </div>
-
-                <!-- Image & Vanguard -->
-                <div class="form-group">
-                    <label class="form-label">Image</label>
-                    <div style="display:flex; align-items:center; gap:0.75rem;">
-                        <img id="modal-image-preview" src="" alt="Preview" class="is-hidden" style="width:2.75rem; height:2.75rem; object-fit:contain; border-radius:0.5rem;">
-                        <input type="text" id="form-image-path" placeholder="Paste image URL or upload..." class="form-input font-mono">
-                        <label for="form-image-file" class="btn btn--neu" style="cursor:pointer;">Upload</label>
-                        <input type="file" id="form-image-file" accept="image/*" class="is-hidden">
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">Vanguard URL (Optional)</label>
-                    <input type="url" id="form-vanguard-url" placeholder="https://www.vanguardmil.com/..." class="form-input">
-                </div>
-
-                <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.75rem; cursor:pointer;">
-                    <input type="checkbox" id="form-hide-from-catalog">
-                    <span>Hide from catalog (Internal squadron asset only)</span>
-                </label>
-
-                <div class="modal-footer" style="padding:0.75rem 0 0; justify-content:space-between;">
-                    <button type="button" id="btn-delete-item-modal" class="btn btn--danger is-hidden">
-                        <i class="fa-solid fa-trash-can"></i> Delete
-                    </button>
-                    <div style="display:flex; gap:0.5rem; margin-left:auto;">
-                        <button type="button" id="btn-cancel-item-modal" class="btn btn--neu">Cancel</button>
-                        <button type="submit" id="btn-submit-item" class="btn btn--primary">Save</button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
 
     <app-footer></app-footer>
     <script type="module" src="/pages/supply.js"></script>

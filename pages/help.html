@@ -28,7 +28,7 @@
             <div>
                 <h1 class="hero-banner__title">Interactive Work-Along Training</h1>
                 <p class="hero-banner__subtitle">
-                    Practice member sign-up, supply inventory management, and member role editing inside an isolated training sandbox.
+                    Practice catalog 3-dot item management, pending request hand-outs, promotion gear transfers, and member role editing inside an isolated training sandbox.
                 </p>
             </div>
         </section>
@@ -37,9 +37,9 @@
         <div class="card" style="padding:1.25rem;">
             <div class="section-header">
                 <h2 class="section-header__title">
-                    <i class="fa-solid fa-list-check"></i> Work-Along Missions (<span id="mission-progress-count">0</span>/8 Complete)
+                    <i class="fa-solid fa-list-check"></i> Work-Along Missions (<span id="mission-progress-count">0</span>/9 Complete)
                 </h2>
-                <div style="display:flex; align-items:center; gap:0.5rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                     <span id="mission-complete-badge" class="badge badge--neutral">Complete each task inside the sandbox</span>
                     <button type="button" id="btn-reset-training" class="btn btn--neu">
                         <i class="fa-solid fa-rotate-left"></i> Reset Sandbox
@@ -51,14 +51,14 @@
         </div>
 
         <!-- =========================================================
-             ISOLATED TRAINING SANDBOX CONTAINER (CLEARLY BOUNDED)
+             ISOLATED TRAINING SANDBOX CONTAINER
              ========================================================= -->
         <div style="border: 2px dashed #f59e0b; border-radius: 1rem; overflow: hidden; background: rgba(245, 158, 11, 0.03); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.08);">
 
             <!-- SANDBOX IDENTIFIER RIBBON -->
             <div style="background: #f59e0b; color: #0f172a; padding: 0.45rem 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;">
                 <span>
-                    <i class="fa-solid fa-flask"></i> Training Simulation Environment — Practice
+                    <i class="fa-solid fa-flask"></i> Training Simulation Environment — Practice Only
                 </span>
                 <div style="display:flex; align-items:center; gap:0.4rem;">
                     <label for="sim-role-switcher" style="font-size:0.6875rem; font-weight:700;">Preview As:</label>
@@ -71,7 +71,7 @@
                 </div>
             </div>
 
-            <!-- FAKE APP HEADER (MIRRORS AppHeader.js ROLE-AWARE NAVIGATION) -->
+            <!-- SIMULATED ROLE-AWARE HEADER -->
             <header class="site-header" style="position:relative; z-index:1;">
                 <div class="site-header__inner">
                     <div class="site-header__bar">
@@ -104,9 +104,15 @@
 
                 <!-- SANDBOX VIEW TABS -->
                 <div class="card toolbar" style="justify-content:space-between;">
-                    <div class="segmented-tabs">
-                        <button type="button" id="tab-workalong-supply" class="segmented-tabs__btn is-active">
-                            <i class="fa-solid fa-boxes-stacked"></i> Supply Console
+                    <div class="segmented-tabs" style="flex-wrap:wrap;">
+                        <button type="button" id="tab-workalong-catalog" class="segmented-tabs__btn is-active">
+                            <i class="fa-solid fa-store"></i> Catalog &amp; 3-Dot Editor
+                        </button>
+                        <button type="button" id="tab-workalong-supply" class="segmented-tabs__btn">
+                            <i class="fa-solid fa-list-check"></i> Pending Requests
+                        </button>
+                        <button type="button" id="tab-workalong-promotions" class="segmented-tabs__btn">
+                            <i class="fa-solid fa-award"></i> Promotions Issue
                         </button>
                         <button type="button" id="tab-workalong-members" class="segmented-tabs__btn">
                             <i class="fa-solid fa-users"></i> Members &amp; Roles
@@ -118,22 +124,20 @@
                 </div>
 
                 <!-- =========================================================
-                     PANEL 1: SUPPLY CONSOLE WORK-ALONG
+                     PANEL 1: CATALOG WITH OFFICER TOP-LEFT 3-DOTS & MASS EDITS
                      ========================================================= -->
-                <section id="panel-workalong-supply" class="space-y-4">
-                    <div class="card toolbar">
-                        <div class="search-field">
-                            <i class="fa-solid fa-magnifying-glass search-field__icon"></i>
-                            <input type="text" id="demo-admin-search" placeholder="Search tag, title, category..." class="form-input search-field__input">
+                <section id="panel-workalong-catalog" class="space-y-4">
+                    <!-- OFFICER MASS-EDIT TOOLBAR -->
+                    <div id="demo-catalog-admin-bar" class="card toolbar" style="padding: 0.85rem 1.1rem;">
+                        <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                            <span class="badge badge--issued"><i class="fa-solid fa-shield-halved"></i> Supply Editor</span>
+                            <label class="pill-toggle" style="margin:0;">
+                                <input type="checkbox" id="demo-toggle-show-hidden">
+                                <span>Show Hidden / Unit-Only Items</span>
+                            </label>
                         </div>
 
                         <div class="toolbar__actions">
-                            <select id="demo-admin-status" class="form-select filter-select">
-                                <option value="ALL">All Items</option>
-                                <option value="IN">In Stock</option>
-                                <option value="OUT">Out of Supply</option>
-                            </select>
-
                             <button type="button" id="demo-btn-open-bulk" class="btn btn--indigo">
                                 <i class="fa-solid fa-file-import"></i> Bulk Edits
                             </button>
@@ -143,12 +147,36 @@
                         </div>
                     </div>
 
-                    <!-- PENDING MEMBER REQUESTS QUEUE -->
+                    <!-- SEARCH & FILTER BAR -->
+                    <div class="card filter-bar">
+                        <div class="search-field">
+                            <i class="fa-solid fa-magnifying-glass search-field__icon"></i>
+                            <input type="text" id="demo-admin-search" placeholder="Search tag, title, category..." class="form-input search-field__input">
+                        </div>
+
+                        <div class="filter-bar__controls">
+                            <select id="demo-admin-status" class="form-select filter-select">
+                                <option value="ALL">All Items</option>
+                                <option value="IN">In Supply Only</option>
+                                <option value="OUT">Out of Supply</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- PRODUCT CARDS GRID -->
+                    <div id="demo-catalog-grid" class="catalog-grid"></div>
+                </section>
+
+                <!-- =========================================================
+                     PANEL 2: PENDING MEMBER REQUESTS QUEUE (supply.html)
+                     ========================================================= -->
+                <section id="panel-workalong-supply" class="is-hidden space-y-4">
                     <div class="card">
                         <div class="section-header">
                             <h3 class="section-header__title">
-                                <i class="fa-solid fa-clock"></i> Pending Requests (Practice Queue)
+                                <i class="fa-solid fa-clock"></i> Pending Member Requests (Hand-Out Queue)
                             </h3>
+                            <span class="badge badge--neutral">Mirrors supply.html</span>
                         </div>
                         <div class="table-scroll">
                             <table class="data-table">
@@ -165,30 +193,63 @@
                             </table>
                         </div>
                     </div>
+                </section>
 
-                    <!-- INVENTORY MASTER TABLE -->
-                    <div class="table-wrap">
-                        <div class="table-scroll">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th style="width:3rem;">Image</th>
-                                        <th>Tag</th>
-                                        <th>Area</th>
-                                        <th>Item</th>
-                                        <th>Sizes / Stock</th>
-                                        <th>Status</th>
-                                        <th style="text-align:right;">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="demo-admin-tbody"></tbody>
-                            </table>
+                <!-- =========================================================
+                     PANEL 3: PROMOTION GEAR BATCH ISSUE (promotions.html)
+                     ========================================================= -->
+                <section id="panel-workalong-promotions" class="is-hidden">
+                    <div class="split-grid split-grid--7-5">
+                        <!-- LEFT: PICK PROMOTION ITEMS -->
+                        <div class="card" style="display:flex; flex-direction:column; gap:1rem;">
+                            <div>
+                                <h3 class="toolbar__title">1. Select Promotion Gear</h3>
+                                <p class="toolbar__subtitle">Add rank insignia or uniform items to transfer to a cadet.</p>
+                            </div>
+                            <div id="demo-promo-items-list" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+                        </div>
+
+                        <!-- RIGHT: ASSIGN BY CADET NAME (NO EMAIL NEEDED) -->
+                        <div class="card" style="display:flex; flex-direction:column; gap:0.85rem; align-self:start;">
+                            <div>
+                                <h3 class="toolbar__title">2. Assign to Cadet</h3>
+                                <p class="toolbar__subtitle">Enter First &amp; Last Name—gear links automatically when they sign up.</p>
+                            </div>
+
+                            <form id="demo-promo-form" style="display:flex; flex-direction:column; gap:0.75rem;">
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
+                                    <div class="form-group">
+                                        <label class="form-label">First Name *</label>
+                                        <input type="text" id="demo-promo-first" required placeholder="Jane" value="Cadet" class="form-input">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Last Name *</label>
+                                        <input type="text" id="demo-promo-last" required placeholder="Smith" value="Rookie" class="form-input">
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Promotion Note (Optional)</label>
+                                    <input type="text" id="demo-promo-note" placeholder="e.g. Wright Brothers Award" class="form-input">
+                                </div>
+
+                                <div class="well" style="display:flex; flex-direction:column; gap:0.4rem;">
+                                    <span class="form-label">Queued Promotion Gear</span>
+                                    <div id="demo-promo-queued">
+                                        <p class="member-gear-empty">Click "+ Add" on items to the left.</p>
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="btn btn--primary btn--block">
+                                    <i class="fa-solid fa-award"></i> Transfer &amp; Issue Promotion Gear
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </section>
 
                 <!-- =========================================================
-                     PANEL 2: MEMBERS & ROLES DIRECTORY WORK-ALONG
+                     PANEL 4: MEMBERS & ROLES DIRECTORY WORK-ALONG
                      ========================================================= -->
                 <section id="panel-workalong-members" class="is-hidden space-y-4">
                     <div class="card toolbar">
@@ -235,16 +296,16 @@
                 </section>
 
                 <!-- =========================================================
-                     PANEL 3: MEMBER SIGN-UP WORK-ALONG
+                     PANEL 5: MEMBER SIGN-UP WORK-ALONG
                      ========================================================= -->
                 <section id="panel-workalong-signup" class="is-hidden space-y-4">
                     <div class="card" style="padding:1.5rem;">
                         <div class="section-header">
                             <h3 class="section-header__title">
-                                <i class="fa-solid fa-user-check"></i> Practice Registration (Adds Member to Sandbox Roster)
+                                <i class="fa-solid fa-user-check"></i> Practice Registration (Auto-Links Pre-Issued Promotion Gear)
                             </h3>
                             <button type="button" id="btn-autofill-member" class="btn btn--neu">
-                                <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill Lorem Cadet
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Fill Cadet Rookie
                             </button>
                         </div>
 
@@ -252,11 +313,11 @@
                             <form id="demo-member-form" class="space-y-3">
                                 <div class="form-group">
                                     <label class="form-label">Full Name *</label>
-                                    <input type="text" id="demo-m-name" class="form-input" placeholder="C/Amn Lorem Ipsum" required>
+                                    <input type="text" id="demo-m-name" class="form-input" placeholder="Cadet Rookie" required>
                                 </div>
                                 <div class="form-group">
-                                    <label class="form-label">Squadron Email *</label>
-                                    <input type="email" id="demo-m-email" class="form-input" placeholder="lorem.ipsum@wi055-demo.org" required>
+                                    <label class="form-label">Email *</label>
+                                    <input type="email" id="demo-m-email" class="form-input" placeholder="cadet.rookie@gmail.com" required>
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Phone Number</label>
@@ -273,7 +334,7 @@
 
                             <div class="well" id="demo-member-result" style="display:flex; flex-direction:column; justify-content:center;">
                                 <p style="font-size:0.875rem; color:var(--text-muted); margin:0;">
-                                    Submit this practice registration form to create a simulated cadet profile—then switch to the <strong>Members &amp; Roles</strong> tab to see them appear in the roster!
+                                    Issue promotion gear to <strong>Cadet Rookie</strong> on the Promotions tab first, then sign up here with that name to see how EquipShare automatically attaches their pre-issued gear!
                                 </p>
                             </div>
                         </div>
@@ -359,7 +420,7 @@
                 <div class="notice-amber" style="display:flex; flex-direction:column; gap:0.65rem;">
                     <div>
                         <strong><i class="fa-solid fa-triangle-exclamation"></i> Warning: Direct Inventory Editor</strong><br>
-                        In the live Supply Console, editing here overwrites live Firestore inventory records. Practice unlocking and editing cells below.
+                        In the live Catalog Supply Editor, editing here overwrites live Firestore inventory records. Practice unlocking and editing cells below.
                     </div>
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
                         <span id="demo-bulk-lock-badge" class="badge badge--low">
@@ -442,11 +503,30 @@
         </div>
     </div>
 
+    <!-- =========================================================
+         STYLED NEUMORPHIC CONFIRMATION MODAL
+         ========================================================= -->
+    <div id="demo-confirm-modal" class="modal-backdrop is-hidden">
+        <div class="alert-dialog">
+            <div class="alert-dialog__icon alert-dialog__icon--warning">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div class="alert-dialog__body">
+                <h3 id="demo-confirm-title" class="alert-dialog__title">Confirm Action</h3>
+                <p id="demo-confirm-msg" class="alert-dialog__message"></p>
+            </div>
+            <div class="modal-footer" style="border-top:none; padding:0.25rem 0 0; justify-content:center;">
+                <button type="button" id="demo-confirm-cancel" class="btn btn--neu">Cancel</button>
+                <button type="button" id="demo-confirm-ok" class="btn btn--danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <app-footer></app-footer>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const FALLBACK_IMG = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Roundel_of_United_States_%281941%29_%E2%80%93_Civil_Air_Patrol.svg/250px-Roundel_of_United_States_%281941%29_%E2%80%93_Civil_Air_Patrol.svg.png';
+            const FALLBACK_IMG = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Roundel_of_the_United_States_%281941%29_%E2%80%93_Civil_Air_Patrol.svg/250px-Roundel_of_the_United_States_%281941%29_%E2%80%93_Civil_Air_Patrol.svg.png';
             const CATEGORIES = ["ABU", "OCP", "Blues", "Insignia", "Outerwear", "Headwear", "Equipment", "General"];
 
             const INITIAL_SUPPLY = [
@@ -474,6 +554,17 @@
                 },
                 {
                     id: "lorem_3",
+                    locationCode: "IN-02",
+                    location: "Drawer Insignia A",
+                    title: "C/SSgt Metal Chevron Pair (Wright Brothers)",
+                    categories: ["Insignia"],
+                    price: 8.50,
+                    status: "IN",
+                    hideFromCatalog: false,
+                    stock: { "OS": 6 }
+                },
+                {
+                    id: "lorem_4",
                     locationCode: "EQ-09",
                     location: "Bin Amet 3",
                     title: "Consectetur 24-Hour Field Pack",
@@ -526,16 +617,19 @@
             let demoSupply = JSON.parse(JSON.stringify(INITIAL_SUPPLY));
             let demoPending = JSON.parse(JSON.stringify(INITIAL_PENDING));
             let demoMembers = JSON.parse(JSON.stringify(INITIAL_MEMBERS));
+            let demoPromoQueue = [];
             let simulatedRole = 'supply_officer';
             let bulkLocked = true;
+            let pendingConfirmFn = null;
 
             const missions = {
                 handout: { label: "Hand out a Pending Request", done: false },
-                stock: { label: "Adjust a size count with + or -", done: false },
-                visibility: { label: "Toggle catalog visibility (Eye icon)", done: false },
-                edit: { label: "Edit & save an existing item", done: false },
+                stock: { label: "Adjust stock via a card's 3-dots menu", done: false },
+                visibility: { label: "Hide or show an item via 3-dots menu", done: false },
+                edit: { label: "Edit & save an item from the Catalog", done: false },
                 create: { label: "Create a New Item with tag AA-00", done: false },
                 bulk: { label: "Unlock & save in Bulk Edits", done: false },
+                promo: { label: "Issue promotion gear by cadet name", done: false },
                 memberEdit: { label: "Edit a member or change their role", done: false },
                 headerRole: { label: "Switch Preview Header Role at top of box", done: false }
             };
@@ -556,7 +650,7 @@
                 const badge = document.getElementById('mission-complete-badge');
                 if (doneCount === entries.length) {
                     badge.className = 'badge badge--in';
-                    badge.innerHTML = `<i class="fa-solid fa-trophy"></i> All 8 Missions Complete!`;
+                    badge.innerHTML = `<i class="fa-solid fa-trophy"></i> All ${entries.length} Missions Complete!`;
                 } else {
                     badge.className = 'badge badge--neutral';
                     badge.textContent = `${entries.length - doneCount} remaining`;
@@ -570,18 +664,44 @@
                 `).join('');
             }
 
+            /* --- STYLED CONFIRMATION MODAL --- */
+            const confirmModal = document.getElementById('demo-confirm-modal');
+            function openDemoConfirm(title, msg, okLabel, fn) {
+                document.getElementById('demo-confirm-title').textContent = title;
+                document.getElementById('demo-confirm-msg').innerHTML = msg;
+                document.getElementById('demo-confirm-ok').textContent = okLabel;
+                pendingConfirmFn = fn;
+                confirmModal.classList.remove('is-hidden');
+            }
+            document.getElementById('demo-confirm-cancel').addEventListener('click', () => {
+                confirmModal.classList.add('is-hidden');
+                pendingConfirmFn = null;
+            });
+            document.getElementById('demo-confirm-ok').addEventListener('click', () => {
+                if (pendingConfirmFn) pendingConfirmFn();
+                confirmModal.classList.add('is-hidden');
+                pendingConfirmFn = null;
+            });
+
             /* --- FAKE ROLE-AWARE HEADER RENDERER --- */
+            function isOfficerRole() {
+                return ['supply_officer', 'cadet_supply_officer', 'squadron_commander'].includes(simulatedRole);
+            }
+
             function renderFakeHeader() {
-                const isOfficer = ['supply_officer', 'cadet_supply_officer', 'squadron_commander'].includes(simulatedRole);
+                const isOfficer = isOfficerRole();
                 const navEl = document.getElementById('fake-header-nav');
                 const reqSlot = document.getElementById('fake-header-req-slot');
                 const userSlot = document.getElementById('fake-user-nav');
 
                 navEl.innerHTML = `
-                    <a href="#catalog" data-fake-tab="signup" class="site-nav__link">
-                        <i class="fa-solid fa-user-plus"></i>Sign-Up Demo
+                    <a href="#catalog" data-fake-tab="catalog" class="site-nav__link">
+                        <i class="fa-solid fa-store"></i>Catalog
                     </a>
                     ${isOfficer ? `
+                        <a href="#promotions" data-fake-tab="promotions" class="site-nav__link">
+                            <i class="fa-solid fa-award"></i>Promotions
+                        </a>
                         <a href="#supply" data-fake-tab="supply" class="site-nav__link">
                             <i class="fa-solid fa-list-check"></i>Supply
                         </a>
@@ -589,14 +709,23 @@
                             <i class="fa-solid fa-users"></i>Members
                         </a>
                     ` : ''}
+                    <a href="#signup" data-fake-tab="signup" class="site-nav__link">
+                        <i class="fa-solid fa-user-plus"></i>Sign-Up
+                    </a>
                 `;
 
                 reqSlot.innerHTML = isOfficer ? `
-                    <button type="button" class="header-icon-btn" title="Simulated Booster Requisition Queue" onclick="alert('Sandbox Header: Only officers see the Booster Requisition Queue icon!')">
+                    <button type="button" id="fake-req-queue-btn" class="header-icon-btn" title="Simulated Booster Requisition Queue">
                         <i class="fa-solid fa-truck-ramp-box header-icon-btn__icon--amber"></i>
                         <span class="header-badge header-badge--amber">2</span>
                     </button>
                 ` : '';
+
+                document.getElementById('fake-req-queue-btn')?.addEventListener('click', () => {
+                    if (window.showAlert) {
+                        window.showAlert("Booster Requisition Queue", "Only Supply Officers and Commanders see this icon in the header to batch-request out-of-stock gear.", "info");
+                    }
+                });
 
                 userSlot.innerHTML = `
                     <div class="header-user">
@@ -606,11 +735,14 @@
                         </div>
                     </div>
                 `;
+
+                document.getElementById('demo-catalog-admin-bar')?.classList.toggle('is-hidden', !isOfficer);
             }
 
             document.getElementById('sim-role-switcher').addEventListener('change', (e) => {
                 simulatedRole = e.target.value;
                 renderFakeHeader();
+                renderDemoCatalog();
                 completeMission('headerRole');
             });
 
@@ -624,7 +756,9 @@
             /* --- PANEL SWITCHING --- */
             function switchSandboxPanel(panelKey) {
                 const map = {
+                    catalog: { btn: 'tab-workalong-catalog', panel: 'panel-workalong-catalog' },
                     supply: { btn: 'tab-workalong-supply', panel: 'panel-workalong-supply' },
+                    promotions: { btn: 'tab-workalong-promotions', panel: 'panel-workalong-promotions' },
                     members: { btn: 'tab-workalong-members', panel: 'panel-workalong-members' },
                     signup: { btn: 'tab-workalong-signup', panel: 'panel-workalong-signup' }
                 };
@@ -635,11 +769,176 @@
                 });
             }
 
+            document.getElementById('tab-workalong-catalog').addEventListener('click', () => switchSandboxPanel('catalog'));
             document.getElementById('tab-workalong-supply').addEventListener('click', () => switchSandboxPanel('supply'));
+            document.getElementById('tab-workalong-promotions').addEventListener('click', () => switchSandboxPanel('promotions'));
             document.getElementById('tab-workalong-members').addEventListener('click', () => switchSandboxPanel('members'));
             document.getElementById('tab-workalong-signup').addEventListener('click', () => switchSandboxPanel('signup'));
 
-            /* --- RENDER PENDING QUEUE & SUPPLY TABLE --- */
+            /* --- RENDER CATALOG CARDS (WITH TOP-LEFT 3-DOTS MENU & TRANSPARENT PRICING) --- */
+            function closeAllDemoMenus() {
+                document.querySelectorAll('.product-card__dots-menu').forEach(m => m.classList.add('is-hidden'));
+            }
+
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.product-card__admin-wrap')) closeAllDemoMenus();
+            });
+
+            function renderDemoCatalog() {
+                const grid = document.getElementById('demo-catalog-grid');
+                const search = (document.getElementById('demo-admin-search')?.value || '').toLowerCase();
+                const statusFilter = document.getElementById('demo-admin-status')?.value || 'ALL';
+                const isOfficer = isOfficerRole();
+                const showHidden = isOfficer && Boolean(document.getElementById('demo-toggle-show-hidden')?.checked);
+
+                const filtered = demoSupply.filter(item => {
+                    if (item.hideFromCatalog && !showHidden) return false;
+                    const matchSearch = item.title.toLowerCase().includes(search) ||
+                        item.locationCode.toLowerCase().includes(search) ||
+                        item.categories.join(' ').toLowerCase().includes(search);
+                    const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
+                    return matchSearch && matchStatus;
+                });
+
+                if (filtered.length === 0) {
+                    grid.innerHTML = `<div class="card catalog-empty"><p class="catalog-empty__text">No practice items match filter.</p></div>`;
+                    return;
+                }
+
+                grid.innerHTML = filtered.map(item => {
+                    const entries = Object.entries(item.stock);
+                    const totalQty = entries.reduce((s, [, q]) => s + q, 0);
+                    const isAvailable = totalQty > 0 && !item.hideFromCatalog;
+
+                    const statusBadge = item.hideFromCatalog
+                        ? `<span class="badge badge--neutral">Unit Only</span>`
+                        : isAvailable
+                            ? `<span class="badge badge--in">${totalQty} in stock</span>`
+                            : `<span class="badge badge--out">Out</span>`;
+
+                    const topLeftHtml = isOfficer ? `
+                        <div class="product-card__admin-wrap">
+                            <button type="button" data-demo-card-menu="${item.id}" class="product-card__dots-btn" title="Manage Item">
+                                <i class="fa-solid fa-ellipsis-vertical"></i>
+                            </button>
+                            <span class="badge badge--neutral font-mono">${item.locationCode}</span>
+                            <div class="product-card__dots-menu is-hidden">
+                                <button type="button" data-demo-edit="${item.id}" class="product-card__dots-item">
+                                    <i class="fa-solid fa-pen-to-square"></i> Edit Item &amp; Sizes
+                                </button>
+                                <button type="button" data-demo-stock="${item.id}" data-delta="1" class="product-card__dots-item">
+                                    <i class="fa-solid fa-plus"></i> Stock +1
+                                </button>
+                                <button type="button" data-demo-stock="${item.id}" data-delta="-1" class="product-card__dots-item">
+                                    <i class="fa-solid fa-minus"></i> Stock -1
+                                </button>
+                                <button type="button" data-demo-vis="${item.id}" class="product-card__dots-item">
+                                    <i class="fa-solid ${item.hideFromCatalog ? 'fa-eye' : 'fa-eye-slash'}"></i> ${item.hideFromCatalog ? 'Show in Catalog' : 'Hide from Catalog'}
+                                </button>
+                                <hr style="border:none; border-top:1px solid rgba(0,0,0,0.08); margin:0.15rem 0;">
+                                <button type="button" data-demo-delete="${item.id}" class="product-card__dots-item product-card__dots-item--danger">
+                                    <i class="fa-solid fa-trash-can"></i> Delete Item
+                                </button>
+                            </div>
+                        </div>
+                    ` : `<span class="product-card__tag font-mono">${item.locationCode}</span>`;
+
+                    const sizeSelectHtml = (entries.length > 1 || entries[0][0] !== 'OS') ? `
+                        <select class="demo-card-size form-select product-card__size">
+                            ${entries.map(([sz, qty]) => `<option value="${sz}">${sz} (${qty})</option>`).join('')}
+                        </select>
+                    ` : '';
+
+                    const priceLine = item.hideFromCatalog
+                        ? `<span class="product-card__muted">Unit Property Only</span>`
+                        : isAvailable
+                            ? `<div class="product-card__price-row" style="align-items:center; justify-content:space-between;">
+                                 <span class="product-card__price">$${item.price.toFixed(2)} <small style="font-weight:500; color:var(--text-muted);">value</small></span>
+                                 <span class="badge badge--in">Free Loan</span>
+                               </div>`
+                            : `<div class="product-card__price-row" style="align-items:center; justify-content:space-between;">
+                                 <span class="product-card__price">$${item.price.toFixed(2)}</span>
+                                 <span class="product-card__muted">Retail Est.</span>
+                               </div>`;
+
+                    return `
+                        <article class="card card--interactive product-card" style="${item.hideFromCatalog ? 'opacity:0.78;' : ''}">
+                            <div>
+                                <div class="product-card__media">
+                                    <img src="${FALLBACK_IMG}" alt="${item.title}">
+                                    ${topLeftHtml}
+                                    <div class="product-card__status">${statusBadge}</div>
+                                </div>
+
+                                <div class="product-card__body">
+                                    <h3 class="product-card__title">${item.title}</h3>
+                                    ${priceLine}
+                                    ${sizeSelectHtml}
+                                </div>
+                            </div>
+
+                            <div class="product-card__footer">
+                                <button type="button" class="btn btn--primary product-card__main-btn" disabled style="opacity:0.85;">
+                                    <i class="fa-solid fa-cart-plus"></i> <span>Demo Checkout</span>
+                                </button>
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+            }
+
+            document.getElementById('demo-toggle-show-hidden').addEventListener('change', renderDemoCatalog);
+
+            document.getElementById('demo-catalog-grid').addEventListener('click', (e) => {
+                const menuToggle = e.target.closest('[data-demo-card-menu]');
+                const stockBtn = e.target.closest('[data-demo-stock]');
+                const visBtn = e.target.closest('[data-demo-vis]');
+                const editBtn = e.target.closest('[data-demo-edit]');
+                const delBtn = e.target.closest('[data-demo-delete]');
+                const card = e.target.closest('.product-card');
+
+                if (menuToggle) {
+                    const menu = card?.querySelector('.product-card__dots-menu');
+                    const wasHidden = menu?.classList.contains('is-hidden');
+                    closeAllDemoMenus();
+                    if (wasHidden) menu?.classList.remove('is-hidden');
+                    return;
+                }
+
+                closeAllDemoMenus();
+
+                if (stockBtn) {
+                    const item = demoSupply.find(i => i.id === stockBtn.dataset.demoStock);
+                    if (!item) return;
+                    const sizeSelect = card?.querySelector('.demo-card-size');
+                    const sz = sizeSelect ? sizeSelect.value : Object.keys(item.stock)[0];
+                    const delta = parseInt(stockBtn.dataset.delta, 10);
+                    item.stock[sz] = Math.max(0, (item.stock[sz] || 0) + delta);
+                    const total = Object.values(item.stock).reduce((s, q) => s + q, 0);
+                    item.status = total > 0 ? 'IN' : 'OUT';
+                    completeMission('stock');
+                    renderDemoCatalog();
+                    renderDemoPromoItems();
+                } else if (visBtn) {
+                    const item = demoSupply.find(i => i.id === visBtn.dataset.demoVis);
+                    if (!item) return;
+                    item.hideFromCatalog = !item.hideFromCatalog;
+                    completeMission('visibility');
+                    renderDemoCatalog();
+                } else if (editBtn) {
+                    openDemoItemModal(editBtn.dataset.demoEdit);
+                } else if (delBtn) {
+                    const item = demoSupply.find(i => i.id === delBtn.dataset.demoDelete);
+                    if (!item) return;
+                    openDemoConfirm('Delete Practice Item?', `Delete <strong>${item.title}</strong> from the training sandbox?`, 'Delete', () => {
+                        demoSupply = demoSupply.filter(i => i.id !== item.id);
+                        renderDemoCatalog();
+                        renderDemoPromoItems();
+                    });
+                }
+            });
+
+            /* --- RENDER PENDING QUEUE --- */
             function renderDemoPending() {
                 const tbody = document.getElementById('demo-pending-tbody');
                 if (demoPending.length === 0) {
@@ -665,75 +964,104 @@
                 `).join('');
             }
 
-            function renderDemoTable() {
-                const tbody = document.getElementById('demo-admin-tbody');
-                const search = (document.getElementById('demo-admin-search')?.value || '').toLowerCase();
-                const statusFilter = document.getElementById('demo-admin-status')?.value || 'ALL';
+            document.getElementById('demo-pending-tbody').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-demo-handout]');
+                if (!btn) return;
+                demoPending = demoPending.filter(r => r.id !== btn.dataset.demoHandout);
+                completeMission('handout');
+                renderDemoPending();
+            });
 
-                const filtered = demoSupply.filter(item => {
-                    const matchSearch = item.title.toLowerCase().includes(search) ||
-                        item.locationCode.toLowerCase().includes(search) ||
-                        item.categories.join(' ').toLowerCase().includes(search);
-                    const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
-                    return matchSearch && matchStatus;
-                });
-
-                if (filtered.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="table-empty-cell">No practice items match filter.</td></tr>`;
-                    return;
-                }
-
-                tbody.innerHTML = filtered.map(item => {
-                    const totalQty = Object.values(item.stock).reduce((s, q) => s + q, 0);
-                    const chips = Object.entries(item.stock).map(([sz, qty]) => `
-                        <div class="stock-chip font-mono">
-                            <span class="stock-chip__size">${sz === 'OS' ? 'One Size' : sz}:</span>
-                            <strong class="stock-chip__qty">${qty}</strong>
-                            <button type="button" data-demo-stock="${item.id}" data-sz="${sz}" data-delta="-1" class="stock-chip__btn stock-chip__btn--dec">-</button>
-                            <button type="button" data-demo-stock="${item.id}" data-sz="${sz}" data-delta="1" class="stock-chip__btn stock-chip__btn--inc">+</button>
-                        </div>
-                    `).join('');
-
-                    const statusBadge = totalQty > 0
-                        ? `<span class="badge badge--in">In</span>`
-                        : `<span class="badge badge--low">Out</span>`;
-                    const visBadge = item.hideFromCatalog
-                        ? `<span class="badge badge--issued">Unavailable</span>`
-                        : `<span class="badge badge--neutral">Available</span>`;
-
+            /* --- PROMOTIONS TAB LOGIC --- */
+            function renderDemoPromoItems() {
+                const listEl = document.getElementById('demo-promo-items-list');
+                const available = demoSupply.filter(i => Object.values(i.stock).reduce((s, q) => s + q, 0) > 0);
+                listEl.innerHTML = available.map(item => {
+                    const total = Object.values(item.stock).reduce((s, q) => s + q, 0);
                     return `
-                        <tr style="${item.hideFromCatalog ? 'opacity:0.75;' : ''}">
-                            <td style="width:3rem;"><img src="${FALLBACK_IMG}" alt="" class="supply-thumb"></td>
-                            <td class="font-mono"><strong>${item.locationCode}</strong></td>
-                            <td style="color:var(--text-muted);">${item.location}</td>
-                            <td><strong>${item.title}</strong></td>
-                            <td style="min-width:11.5rem;">
-                                <div class="stock-chips-wrap">${chips}</div>
-                                <div style="font-size:0.6875rem; color:var(--text-subtle); margin-top:0.2rem;">Total: <strong>${totalQty}</strong></div>
-                            </td>
-                            <td>
-                                <div style="display:flex; flex-direction:column; align-items:flex-start; gap:0.25rem;">
-                                    <div style="display:flex; align-items:center; gap:0.4rem;">
-                                        ${statusBadge}
-                                        <span class="font-mono" style="font-weight:700;">$${item.price.toFixed(2)}</span>
-                                    </div>
-                                    ${visBadge}
-                                </div>
-                            </td>
-                            <td style="text-align:right;">
-                                <div class="table-actions">
-                                    <button type="button" data-demo-vis="${item.id}" class="btn btn--neu table-action-icon" title="Toggle catalog visibility">
-                                        <i class="fa-solid ${item.hideFromCatalog ? 'fa-eye-slash' : 'fa-eye'}"></i>
-                                    </button>
-                                    <button type="button" data-demo-edit="${item.id}" class="btn btn--neu" title="Edit item">
-                                        <i class="fa-solid fa-pen-to-square"></i>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
+                        <div class="well" style="display:flex; align-items:center; justify-content:space-between; gap:0.65rem; padding:0.6rem 0.8rem;">
+                            <img src="${FALLBACK_IMG}" alt="" style="width:2.35rem; height:2.35rem; object-fit:contain; background:#fff; border-radius:var(--radius-sm); padding:0.15rem;">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-size:0.8125rem; font-weight:700;">${item.title}</div>
+                                <div style="font-size:0.6875rem; color:var(--text-muted);">${total} in stock &bull; $${item.price.toFixed(2)} value</div>
+                            </div>
+                            <button type="button" data-demo-promo-add="${item.id}" class="btn btn--primary" style="min-height:2rem; padding:0.35rem 0.7rem;">
+                                <i class="fa-solid fa-plus"></i> Add
+                            </button>
+                        </div>
                     `;
                 }).join('');
             }
+
+            function renderDemoPromoQueue() {
+                const box = document.getElementById('demo-promo-queued');
+                if (demoPromoQueue.length === 0) {
+                    box.innerHTML = `<p class="member-gear-empty">Click "+ Add" on items to the left.</p>`;
+                    return;
+                }
+                box.innerHTML = demoPromoQueue.map(q => `
+                    <div class="member-gear-row">
+                        <span class="member-gear-row__name"><strong>${q.qty}x</strong> ${q.title}</span>
+                        <span class="font-mono">$${(q.price * q.qty).toFixed(2)}</span>
+                    </div>
+                `).join('');
+            }
+
+            document.getElementById('demo-promo-items-list').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-demo-promo-add]');
+                if (!btn) return;
+                const item = demoSupply.find(i => i.id === btn.dataset.demoPromoAdd);
+                if (!item) return;
+
+                const existing = demoPromoQueue.find(q => q.id === item.id);
+                if (existing) existing.qty += 1;
+                else demoPromoQueue.push({ id: item.id, title: item.title, price: item.price, qty: 1 });
+                renderDemoPromoQueue();
+            });
+
+            document.getElementById('demo-promo-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (demoPromoQueue.length === 0) return;
+
+                const first = document.getElementById('demo-promo-first').value.trim();
+                const last = document.getElementById('demo-promo-last').value.trim();
+                const fullName = `${first} ${last}`.trim();
+
+                let member = demoMembers.find(m => m.fullName.toLowerCase() === fullName.toLowerCase());
+                if (!member) {
+                    member = {
+                        id: `mem_${Date.now()}`,
+                        fullName,
+                        email: '',
+                        phone: '',
+                        role: 'member',
+                        issued: []
+                    };
+                    demoMembers.push(member);
+                }
+
+                demoPromoQueue.forEach(q => {
+                    const invItem = demoSupply.find(i => i.id === q.id);
+                    if (invItem) {
+                        const firstKey = Object.keys(invItem.stock)[0];
+                        invItem.stock[firstKey] = Math.max(0, invItem.stock[firstKey] - q.qty);
+                    }
+                    for (let i = 0; i < q.qty; i++) {
+                        member.issued.push({ title: q.title, size: 'OS', price: q.price });
+                    }
+                });
+
+                demoPromoQueue = [];
+                renderDemoPromoQueue();
+                renderDemoPromoItems();
+                renderDemoCatalog();
+                renderDemoMembers();
+                completeMission('promo');
+
+                if (window.showAlert) {
+                    window.showAlert("Promotion Gear Issued", `Transferred promotion gear to <strong>${fullName}</strong>. Check the Members & Roles tab or sign up as ${fullName}!`, "success");
+                }
+            });
 
             /* --- RENDER MEMBERS & ROLES --- */
             function renderDemoMembers() {
@@ -759,7 +1087,7 @@
                                 </div>
 
                                 <div class="member-card__contact">
-                                    <div><i class="fa-regular fa-envelope"></i> ${m.email}</div>
+                                    <div><i class="fa-regular fa-envelope"></i> ${m.email || 'Awaiting account signup'}</div>
                                     <div><i class="fa-solid fa-phone"></i> ${m.phone || 'N/A'}</div>
                                 </div>
 
@@ -792,7 +1120,7 @@
                 rolesTbody.innerHTML = demoMembers.map(m => `
                     <tr>
                         <td><strong>${m.fullName}</strong></td>
-                        <td>${m.email}</td>
+                        <td>${m.email || 'Unregistered'}</td>
                         <td>${m.phone || 'N/A'}</td>
                         <td>
                             <select data-demo-role-select="${m.id}" class="form-select" style="width:auto; min-width:11rem;">
@@ -886,41 +1214,6 @@
                 renderDemoMembers();
             });
 
-            /* --- SUPPLY TABLE & PENDING QUEUE DELEGATION --- */
-            document.getElementById('demo-pending-tbody').addEventListener('click', (e) => {
-                const btn = e.target.closest('[data-demo-handout]');
-                if (!btn) return;
-                demoPending = demoPending.filter(r => r.id !== btn.dataset.demoHandout);
-                completeMission('handout');
-                renderDemoPending();
-            });
-
-            document.getElementById('demo-admin-tbody').addEventListener('click', (e) => {
-                const stockBtn = e.target.closest('[data-demo-stock]');
-                const visBtn = e.target.closest('[data-demo-vis]');
-                const editBtn = e.target.closest('[data-demo-edit]');
-
-                if (stockBtn) {
-                    const item = demoSupply.find(i => i.id === stockBtn.dataset.demoStock);
-                    if (!item) return;
-                    const sz = stockBtn.dataset.sz;
-                    const delta = parseInt(stockBtn.dataset.delta, 10);
-                    item.stock[sz] = Math.max(0, (item.stock[sz] || 0) + delta);
-                    const total = Object.values(item.stock).reduce((s, q) => s + q, 0);
-                    item.status = total > 0 ? 'IN' : 'OUT';
-                    completeMission('stock');
-                    renderDemoTable();
-                } else if (visBtn) {
-                    const item = demoSupply.find(i => i.id === visBtn.dataset.demoVis);
-                    if (!item) return;
-                    item.hideFromCatalog = !item.hideFromCatalog;
-                    completeMission('visibility');
-                    renderDemoTable();
-                } else if (editBtn) {
-                    openDemoItemModal(editBtn.dataset.demoEdit);
-                }
-            });
-
             /* --- ITEM MODAL LOGIC --- */
             function renderDemoSizeRows(stockMap) {
                 const container = document.getElementById('demo-size-rows');
@@ -1007,7 +1300,8 @@
                 }
 
                 document.getElementById('demo-item-modal').classList.add('is-hidden');
-                renderDemoTable();
+                renderDemoCatalog();
+                renderDemoPromoItems();
             });
 
             /* --- BULK SPREADSHEET MODAL LOGIC --- */
@@ -1061,13 +1355,14 @@
                 });
                 completeMission('bulk');
                 bulkModal.classList.add('is-hidden');
-                renderDemoTable();
+                renderDemoCatalog();
+                renderDemoPromoItems();
             });
 
-            /* --- MEMBER SIGN-UP FORM --- */
+            /* --- MEMBER SIGN-UP FORM (AUTO-LINKS PRE-ISSUED GEAR BY NAME) --- */
             document.getElementById('btn-autofill-member').addEventListener('click', () => {
-                document.getElementById('demo-m-name').value = 'C/SSgt Lorem Ipsum';
-                document.getElementById('demo-m-email').value = 'lorem.ipsum@wi055-demo.org';
+                document.getElementById('demo-m-name').value = 'Cadet Rookie';
+                document.getElementById('demo-m-email').value = 'cadet.rookie@gmail.com';
                 document.getElementById('demo-m-phone').value = '(920) 555-0142';
                 document.getElementById('demo-m-pass').value = 'Squadron2026!';
             });
@@ -1078,50 +1373,66 @@
                 const email = document.getElementById('demo-m-email').value.trim();
                 const phone = document.getElementById('demo-m-phone').value.trim();
 
-                demoMembers.push({
-                    id: `mem_${Date.now()}`,
-                    fullName: name,
-                    email,
-                    phone,
-                    role: 'member',
-                    issued: []
-                });
+                const existing = demoMembers.find(m => m.fullName.toLowerCase() === name.toLowerCase());
+                let linkedCount = 0;
+
+                if (existing) {
+                    existing.email = email;
+                    existing.phone = phone;
+                    linkedCount = (existing.issued || []).length;
+                } else {
+                    demoMembers.push({
+                        id: `mem_${Date.now()}`,
+                        fullName: name,
+                        email,
+                        phone,
+                        role: 'member',
+                        issued: []
+                    });
+                }
                 renderDemoMembers();
 
                 document.getElementById('demo-member-result').innerHTML = `
                     <div style="display:flex; flex-direction:column; gap:0.5rem;">
-                        <span class="badge badge--in" style="align-self:flex-start;"><i class="fa-solid fa-circle-check"></i> Practice Profile Added to Sandbox Roster</span>
+                        <span class="badge badge--in" style="align-self:flex-start;"><i class="fa-solid fa-circle-check"></i> Practice Profile Linked</span>
                         <div><strong>Welcome, ${name}!</strong> (${email})</div>
                         <p style="font-size:0.8125rem; color:var(--text-muted); margin:0;">
-                            Switch to the <strong>Members &amp; Roles</strong> tab inside this sandbox box to edit their info or promote their role.
+                            ${linkedCount > 0
+                                ? `Automatically linked <strong>${linkedCount}</strong> pre-issued promotion item(s) to this account!`
+                                : `Switch to the <strong>Members &amp; Roles</strong> tab inside this sandbox box to edit their info or promote their role.`}
                         </p>
                     </div>
                 `;
             });
 
             /* --- FILTERS & RESET --- */
-            document.getElementById('demo-admin-search').addEventListener('input', renderDemoTable);
-            document.getElementById('demo-admin-status').addEventListener('change', renderDemoTable);
+            document.getElementById('demo-admin-search').addEventListener('input', renderDemoCatalog);
+            document.getElementById('demo-admin-status').addEventListener('change', renderDemoCatalog);
 
             document.getElementById('btn-reset-training').addEventListener('click', () => {
                 demoSupply = JSON.parse(JSON.stringify(INITIAL_SUPPLY));
                 demoPending = JSON.parse(JSON.stringify(INITIAL_PENDING));
                 demoMembers = JSON.parse(JSON.stringify(INITIAL_MEMBERS));
+                demoPromoQueue = [];
                 simulatedRole = 'supply_officer';
                 document.getElementById('sim-role-switcher').value = 'supply_officer';
                 Object.keys(missions).forEach(k => missions[k].done = false);
                 renderFakeHeader();
                 renderMissions();
+                renderDemoCatalog();
                 renderDemoPending();
-                renderDemoTable();
+                renderDemoPromoItems();
+                renderDemoPromoQueue();
                 renderDemoMembers();
             });
 
             // Initial Render
             renderFakeHeader();
             renderMissions();
+            renderDemoCatalog();
             renderDemoPending();
-            renderDemoTable();
+            renderDemoPromoItems();
+            renderDemoPromoQueue();
             renderDemoMembers();
         });
     </script>

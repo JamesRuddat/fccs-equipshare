@@ -737,8 +737,15 @@ input[type="checkbox"]:not(.menuButton input[type="checkbox"]) {
 }
 
 .header-user-slot {
+    display: none;
     border-left: 1px solid #334155;
     padding-left: 0.75rem;
+}
+
+@media (min-width: 1000px) {
+    .header-user-slot {
+        display: block;
+    }
 }
 
 .header-user {
