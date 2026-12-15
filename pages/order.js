@@ -77,9 +77,9 @@ function renderPickList() {
                         ${item.title || 'Untitled Item'} <strong style="color:var(--brand-primary);">(x${qty})</strong>
                     </div>
                     <div class="drawer-item__meta">${sizeTag}</div>
-                    <div class="drawer-item__price">
-                        <span class="drawer-item__retail">$${itemTotalLiability.toFixed(2)}</span>
-                        <span class="drawer-item__loan">$0.00</span>
+                    <div class="drawer-item__price" style="display:flex; align-items:center; gap:0.5rem;">
+                        <span><strong>$${itemTotalLiability.toFixed(2)}</strong> value</span>
+                        <span class="badge badge--in">Free Loan</span>
                     </div>
                 </div>
                 <button type="button" data-action="remove-item" data-cart-index="${index}" class="drawer-item__remove no-print" title="Remove Item">
@@ -179,9 +179,16 @@ async function finalizeCheckout() {
         return;
     }
 
-    if (!name || !email) {
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '');
+    const phoneDigits = (phone || '').replace(/\D/g, '');
+
+    if (!name || !isValidEmail || phoneDigits.length < 7) {
         if (window.showAlert) {
-            window.showAlert("Missing Fields", "Please provide member Full Name and Email.", "error");
+            window.showAlert(
+                "Valid Contact Info Required",
+                "Please enter a valid Full Name, Email Address, and 7+ digit Phone Number before confirming checkout.",
+                "error"
+            );
         }
         return;
     }
@@ -204,7 +211,7 @@ async function finalizeCheckout() {
         uid: AppState.currentUser.uid,
         fullName: name,
         email: email,
-        phone: phone || ''
+        phone: phone
     };
 
     try {

@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-    sendPasswordResetEmail, onAuthStateChanged, signOut
+    GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -35,9 +35,9 @@ const issuesRef = collection(db, "issues");
 
 /* --- SMART READ CACHE (IN-PLACE PATCHING + TTL) --- */
 const SUPPLY_CACHE_KEY = 'equipshare_supply_cache_v3';
-const SUPPLY_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes (safe because writes patch cache in-place)
+const SUPPLY_CACHE_TTL_MS = 5 * 60 * 1000;
 const PROFILE_CACHE_PREFIX = 'equipshare_profile_';
-const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000;
 const USERS_CACHE_KEY = 'equipshare_users_cache_v1';
 
 let inflightSupplyPromise = null;
@@ -86,10 +86,6 @@ function writeCachedSupply(items) {
     } catch { /* ignore quota errors */ }
 }
 
-/**
- * Patches a single item inside the sessionStorage cache so the UI stays
- * 100% up-to-date without re-reading the entire `supply` collection.
- */
 function patchSupplyCacheItem(itemId, updaterFn) {
     const cached = getCachedSupplySnapshot();
     if (!cached) return;
@@ -106,7 +102,6 @@ function patchSupplyCacheItem(itemId, updaterFn) {
     writeCachedSupply(cached);
 }
 
-// Normalize size labels ("One Size" -> "OS")
 export const normalizeSizeKey = (size) => {
     const clean = String(size || "OS").toUpperCase().trim();
     return (!clean || clean === "ONE SIZE") ? "OS" : clean;
@@ -238,10 +233,6 @@ export async function getSupplyItemByCode(code) {
     };
 }
 
-/**
- * PUBLIC CATALOG QUERY: Fetches `hideFromCatalog == false` and persists to
- * `sessionStorage` so subsequent catalog visits render in <10ms with 0 reads.
- */
 export async function getPublicSupplyItems(forceRefresh = false) {
     if (!forceRefresh) {
         const cached = readCachedSupply();
@@ -550,7 +541,7 @@ export async function issueSupplyItem(issueRecordId) {
     }
 }
 
-/* --- IN-FLIGHT WRITE GUARD (PREVENTS ACCIDENTAL TAB CLOSE MID-TRANSACTION) --- */
+/* --- IN-FLIGHT WRITE GUARD --- */
 let pendingWritesCount = 0;
 
 function warnBeforeUnload(e) {
@@ -572,17 +563,18 @@ function endWrite() {
     }
 }
 
-/**
- * ATOMIC MULTI-ITEM CART CHECKOUT (Single Transaction):
- * Reserves all cart items & quantities in one network round-trip,
- * prevents partial checkouts if any item is out of stock, and patches cache in-place.
- */
 export async function requestSupplyItemsBatch(cartItems, memberData) {
     if (!Array.isArray(cartItems) || cartItems.length === 0) {
         throw new Error("Cart is empty.");
     }
 
-    // Group requested quantities by itemId -> { size -> qty }
+    if (typeof auth.authStateReady === 'function') {
+        await auth.authStateReady();
+    }
+    if (!auth.currentUser) {
+        throw new Error("Your session expired. Please sign in again before checking out.");
+    }
+
     const groupedRequests = new Map();
     for (const raw of cartItems) {
         const itemId = raw.id || raw.docId;
@@ -602,7 +594,6 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
     beginWrite();
     try {
         await runTransaction(db, async (transaction) => {
-            // STEP 1: READ ALL TARGET SUPPLY DOCS FIRST (Firestore transaction rule)
             const docEntries = [];
             for (const [itemId, reqInfo] of groupedRequests.entries()) {
                 const itemRef = doc(db, "supply", itemId);
@@ -613,7 +604,6 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
                 docEntries.push({ itemId, itemRef, itemData: itemDoc.data(), reqInfo });
             }
 
-            // STEP 2: VALIDATE STOCK & QUEUE ALL WRITES SECOND
             cachePatches.length = 0;
 
             for (const { itemId, itemRef, itemData, reqInfo } of docEntries) {
@@ -628,7 +618,6 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
                     }
                     stockMap[targetSize] = currentQty - neededQty;
 
-                    // Create one individual REQUESTED ledger record per unit so officers can hand out / check in individually
                     for (let i = 0; i < neededQty; i++) {
                         const newRequestRef = doc(issuesRef);
                         transaction.set(newRequestRef, {
@@ -661,7 +650,6 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
             }
         });
 
-        // Patch all updated items in sessionStorage cache in-place (0 extra reads)
         for (const patch of cachePatches) {
             patchSupplyCacheItem(patch.itemId, (existing) => ({
                 ...existing,
@@ -867,52 +855,141 @@ export async function deleteDirectoryMember(targetDocId) {
     } catch { /* ignore */ }
 }
 
-export async function registerUserAccount(email, password, fullName, phone) {
+export async function registerUserAccount(email, password, firstName, lastName, phone) {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
     const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = (phone || '').trim();
+    const cleanFirst = (firstName || '').trim();
+    const cleanLast = (lastName || '').trim();
+    const combinedName = `${cleanFirst} ${cleanLast}`.trim();
 
     let existingDocId = null;
     let existingRole = "member";
     let existingName = null;
+    let existingPhone = "";
 
-    const qEmail = query(usersRef, where("email", "==", cleanEmail));
-    const snapEmail = await getDocs(qEmail);
+    try {
+        const qEmail = query(usersRef, where("email", "==", cleanEmail));
+        const snapEmail = await getDocs(qEmail);
 
-    if (!snapEmail.empty) {
-        existingDocId = snapEmail.docs[0].id;
-        existingRole = snapEmail.docs[0].data().role || "member";
-        existingName = snapEmail.docs[0].data().fullName;
-    } else if (cleanPhone) {
-        const qPhone = query(usersRef, where("phone", "==", cleanPhone));
-        const snapPhone = await getDocs(qPhone);
-        if (!snapPhone.empty) {
-            existingDocId = snapPhone.docs[0].id;
-            existingRole = snapPhone.docs[0].data().role || "member";
-            existingName = snapPhone.docs[0].data().fullName;
+        if (!snapEmail.empty) {
+            existingDocId = snapEmail.docs[0].id;
+            existingRole = snapEmail.docs[0].data().role || "member";
+            existingName = snapEmail.docs[0].data().fullName;
+            existingPhone = snapEmail.docs[0].data().phone || "";
+        } else if (cleanPhone) {
+            const qPhone = query(usersRef, where("phone", "==", cleanPhone));
+            const snapPhone = await getDocs(qPhone);
+            if (!snapPhone.empty) {
+                existingDocId = snapPhone.docs[0].id;
+                existingRole = snapPhone.docs[0].data().role || "member";
+                existingName = snapPhone.docs[0].data().fullName;
+            }
         }
+    } catch (lookupErr) {
+        console.warn("Pre-existing directory lookup skipped:", lookupErr);
     }
 
-    await setDoc(doc(db, "users", user.uid), {
+    const profilePayload = {
         uid: user.uid,
-        fullName: fullName || existingName || "Member",
+        firstName: cleanFirst,
+        lastName: cleanLast,
+        fullName: combinedName || existingName || "Member",
         email: cleanEmail,
-        phone: cleanPhone,
+        phone: cleanPhone || existingPhone,
         role: existingRole,
         createdAt: serverTimestamp()
-    });
+    };
 
+    await setDoc(doc(db, "users", user.uid), profilePayload);
+
+    // Best-effort cleanup of pre-created directory placeholder
     if (existingDocId && existingDocId !== user.uid) {
-        try {
-            await deleteDoc(doc(db, "users", existingDocId));
-        } catch (err) {
-            console.warn("Could not remove pre-created user placeholder:", err);
-        }
+        deleteDoc(doc(db, "users", existingDocId)).catch(() => {});
     }
 
-    try { sessionStorage.removeItem(USERS_CACHE_KEY); } catch { /* ignore */ }
-    return user;
+    const hydratedProfile = { ...profilePayload, createdAt: Date.now() };
+    try {
+        sessionStorage.setItem(`${PROFILE_CACHE_PREFIX}${user.uid}`, JSON.stringify({
+            timestamp: Date.now(),
+            profile: hydratedProfile
+        }));
+        sessionStorage.removeItem(USERS_CACHE_KEY);
+    } catch { /* ignore */ }
+
+    return { user, profile: hydratedProfile };
+}
+
+export async function loginWithGoogleAccount() {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    const result = await signInWithPopup(auth, provider);
+    const user = result.user;
+    const cleanEmail = (user.email || '').trim().toLowerCase();
+
+    const existingUidSnap = await getDoc(doc(db, "users", user.uid));
+    if (existingUidSnap.exists()) {
+        const existingProfile = existingUidSnap.data();
+        try {
+            sessionStorage.setItem(`${PROFILE_CACHE_PREFIX}${user.uid}`, JSON.stringify({
+                timestamp: Date.now(),
+                profile: existingProfile
+            }));
+        } catch { /* ignore */ }
+        return { user, profile: existingProfile };
+    }
+
+    let existingDocId = null;
+    let existingRole = "member";
+    let existingPhone = "";
+    let existingName = "";
+
+    if (cleanEmail) {
+        try {
+            const snapEmail = await getDocs(query(usersRef, where("email", "==", cleanEmail)));
+            if (!snapEmail.empty) {
+                existingDocId = snapEmail.docs[0].id;
+                existingRole = snapEmail.docs[0].data().role || "member";
+                existingPhone = snapEmail.docs[0].data().phone || "";
+                existingName = snapEmail.docs[0].data().fullName || "";
+            }
+        } catch { /* ignore */ }
+    }
+
+    const displayName = existingName || user.displayName || cleanEmail.split('@')[0] || "Member";
+    const nameParts = displayName.split(/\s+/);
+    const firstName = nameParts[0] || "";
+    const lastName = nameParts.slice(1).join(" ") || "";
+
+    const newProfile = {
+        uid: user.uid,
+        firstName,
+        lastName,
+        fullName: displayName,
+        email: cleanEmail,
+        phone: existingPhone,
+        role: existingRole,
+        createdAt: serverTimestamp()
+    };
+
+    await setDoc(doc(db, "users", user.uid), newProfile);
+
+    if (existingDocId && existingDocId !== user.uid) {
+        deleteDoc(doc(db, "users", existingDocId)).catch(() => {});
+    }
+
+    const hydratedProfile = { ...newProfile, createdAt: Date.now() };
+    try {
+        sessionStorage.setItem(`${PROFILE_CACHE_PREFIX}${user.uid}`, JSON.stringify({
+            timestamp: Date.now(),
+            profile: hydratedProfile
+        }));
+        sessionStorage.removeItem(USERS_CACHE_KEY);
+    } catch { /* ignore */ }
+
+    return { user, profile: hydratedProfile };
 }
 
 export async function resetUserPassword(email) {
@@ -964,11 +1041,7 @@ export async function correctUserEmail(identifier, password, newEmail) {
     });
 
     if (matchingDoc.id !== newUid) {
-        try {
-            await deleteDoc(doc(db, "users", matchingDoc.id));
-        } catch (err) {
-            console.warn("Could not delete old user doc during email update:", err);
-        }
+        deleteDoc(doc(db, "users", matchingDoc.id)).catch(() => {});
     }
 
     try { sessionStorage.removeItem(USERS_CACHE_KEY); } catch { /* ignore */ }
@@ -1081,14 +1154,182 @@ export async function getPendingRequestsForMember(userUid, userEmail = '') {
 export async function updateUserProfileInDB(uid, updates) {
     const cleanPayload = {};
     if (updates.fullName !== undefined) cleanPayload.fullName = updates.fullName.trim();
+    if (updates.firstName !== undefined) cleanPayload.firstName = updates.firstName.trim();
+    if (updates.lastName !== undefined) cleanPayload.lastName = updates.lastName.trim();
     if (updates.email !== undefined) cleanPayload.email = updates.email.trim().toLowerCase();
     if (updates.phone !== undefined) cleanPayload.phone = updates.phone.trim();
     if (updates.role !== undefined) cleanPayload.role = updates.role;
     cleanPayload.updatedAt = serverTimestamp();
 
-    await updateDoc(doc(db, "users", uid), cleanPayload);
+    await setDoc(doc(db, "users", uid), cleanPayload, { merge: true });
     try {
         sessionStorage.removeItem(`${PROFILE_CACHE_PREFIX}${uid}`);
         sessionStorage.removeItem(USERS_CACHE_KEY);
     } catch { /* ignore */ }
+}
+
+export async function issuePromotionItemsBatch(itemsList, recipientData, promotionNote = '') {
+    if (!Array.isArray(itemsList) || itemsList.length === 0) {
+        throw new Error("Select at least one promotion item to issue.");
+    }
+
+    const cleanName = (recipientData?.fullName || '').trim();
+    const cleanEmail = (recipientData?.email || '').trim().toLowerCase();
+    const cleanPhone = (recipientData?.phone || '').trim();
+    const targetUid = recipientData?.uid || null;
+
+    if (!cleanName) {
+        throw new Error("Please enter or select the cadet's name.");
+    }
+
+    // Group quantities by itemId -> { size -> qty }
+    const grouped = new Map();
+    for (const raw of itemsList) {
+        const itemId = String(raw?.id || raw?.itemId || '').trim();
+        if (!itemId) continue;
+        const size = normalizeSizeKey(raw.size || raw.selectedSize || 'OS');
+        const qty = Math.max(1, parseInt(raw.quantity, 10) || 1);
+
+        if (!grouped.has(itemId)) {
+            grouped.set(itemId, { sizes: {}, sample: raw });
+        }
+        const entry = grouped.get(itemId);
+        entry.sizes[size] = (entry.sizes[size] || 0) + qty;
+    }
+
+    const cachePatches = [];
+
+    beginWrite();
+    try {
+        await runTransaction(db, async (transaction) => {
+            // 1. Read all supply documents first
+            const docEntries = [];
+            for (const [itemId, reqInfo] of grouped.entries()) {
+                const itemRef = doc(db, "supply", itemId);
+                const itemDoc = await transaction.get(itemRef);
+                if (!itemDoc.exists()) {
+                    throw new Error(`Item "${reqInfo.sample.title || itemId}" no longer exists.`);
+                }
+                docEntries.push({ itemId, itemRef, itemData: itemDoc.data(), reqInfo });
+            }
+
+            // 2. Validate stock and queue writes
+            cachePatches.length = 0;
+
+            for (const { itemId, itemRef, itemData, reqInfo } of docEntries) {
+                const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+
+                for (const [targetSize, neededQty] of Object.entries(reqInfo.sizes)) {
+                    const currentQty = parseInt(stockMap[targetSize] || 0, 10);
+                    if (currentQty < neededQty) {
+                        throw new Error(
+                            `Only ${currentQty} left in size "${targetSize}" for "${itemData.title}" (needed ${neededQty}).`
+                        );
+                    }
+                    stockMap[targetSize] = currentQty - neededQty;
+
+                    for (let i = 0; i < neededQty; i++) {
+                        const newIssueRef = doc(issuesRef);
+                        transaction.set(newIssueRef, {
+                            supplyItemId: itemId,
+                            locationCode: itemData.locationCode || "",
+                            title: itemData.title || "Untitled Item",
+                            size: targetSize,
+                            price: parseFloat(itemData.price) || 0,
+                            issuedToUid: targetUid,
+                            issuedToEmail: cleanEmail || null,
+                            issuedToName: cleanName,
+                            issuedToPhone: cleanPhone,
+                            issueType: "PROMOTION",
+                            promotionNote: promotionNote.trim(),
+                            status: "ISSUED",
+                            issuedAt: serverTimestamp()
+                        });
+                    }
+                }
+
+                const totalRemaining = getTotalQuantity(stockMap);
+                const updatedStatus = itemData.status === "VANGUARD"
+                    ? "VANGUARD"
+                    : (totalRemaining > 0 ? "IN" : "OUT");
+
+                transaction.update(itemRef, {
+                    stock: stockMap,
+                    status: updatedStatus,
+                    lastIssuedToUid: targetUid,
+                    lastIssuedToEmail: cleanEmail || null,
+                    lastIssuedToName: cleanName,
+                    lastIssuedDate: serverTimestamp()
+                });
+
+                cachePatches.push({ itemId, stock: stockMap, status: updatedStatus });
+            }
+        });
+
+        // If recipient isn't in the directory yet, create a placeholder record so they appear on Members
+        // and link seamlessly when they register with that email/phone
+        if (!targetUid && !recipientData?.existingDocId) {
+            try {
+                let alreadyExists = false;
+                if (cleanEmail) {
+                    const snap = await getDocs(query(usersRef, where("email", "==", cleanEmail)));
+                    alreadyExists = !snap.empty;
+                }
+                if (!alreadyExists) {
+                    await addDoc(usersRef, {
+                        fullName: cleanName,
+                        email: cleanEmail,
+                        phone: cleanPhone,
+                        role: "member",
+                        createdAt: serverTimestamp()
+                    });
+                    sessionStorage.removeItem(USERS_CACHE_KEY);
+                }
+            } catch (dirErr) {
+                console.warn("Could not auto-create directory placeholder:", dirErr);
+            }
+        }
+
+        for (const patch of cachePatches) {
+            patchSupplyCacheItem(patch.itemId, (existing) => ({
+                ...existing,
+                stock: patch.stock,
+                status: patch.status,
+                totalQuantity: getTotalQuantity(patch.stock)
+            }));
+        }
+    } finally {
+        endWrite();
+    }
+}
+
+export async function claimUnlinkedIssuesByName(uid, fullName, email = '') {
+    const normalizedTarget = String(fullName || '').trim().toLowerCase();
+    if (!uid || !normalizedTarget) return;
+
+    try {
+        const unlinkedSnap = await getDocs(
+            query(issuesRef, where("issuedToUid", "==", null))
+        );
+
+        const updates = [];
+        unlinkedSnap.forEach((docSnap) => {
+            const data = docSnap.data();
+            const recordName = String(data.issuedToName || '').trim().toLowerCase();
+            if (recordName === normalizedTarget) {
+                updates.push(
+                    updateDoc(docSnap.ref, {
+                        issuedToUid: uid,
+                        ...(email ? { issuedToEmail: email.toLowerCase().trim() } : {})
+                    })
+                );
+            }
+        });
+
+        if (updates.length > 0) {
+            await Promise.all(updates);
+        }
+    } catch (err) {
+        console.warn("Could not auto-claim name-matched issues:", err);
+    }
 }

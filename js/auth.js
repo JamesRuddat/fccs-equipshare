@@ -1,30 +1,29 @@
 // /js/auth.js - Authentication & User Session Management (Pure CSS)
-import { AppState, showToast } from '/js/state.js';
+import { AppState, saveCurrentUser, showToast } from '/js/state.js';
 import {
     listenToAuthState,
     getUserProfile,
     loginUserAccount,
+    loginWithGoogleAccount,
     registerUserAccount,
     logoutUserAccount,
     resetUserPassword,
     correctUserEmail
 } from '/js/firebase-db.js';
 
-const USER_CACHE_KEY = 'equipshare_cached_user';
-
-// Hydrate AppState.currentUser synchronously on script load to prevent header layout shift
-try {
-    const cachedUser = localStorage.getItem(USER_CACHE_KEY);
-    if (cachedUser) {
-        AppState.currentUser = JSON.parse(cachedUser);
-    }
-} catch {
-    AppState.currentUser = null;
-}
-
 let authInitialized = false;
 let authResolved = false;
 const authCallbacks = [];
+
+function validateStrongPassword(password) {
+    if (!password || password.length < 8) {
+        return "Password must be at least 8 characters long.";
+    }
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(password)) {
+        return "Password must include at least one special character (e.g. ! @ # $ % & *).";
+    }
+    return null;
+}
 
 export function initAuth(onUserChanged) {
     bindAuthModalEvents();
@@ -44,40 +43,28 @@ export function initAuth(onUserChanged) {
 
         if (user) {
             try {
-                nextUser = await getUserProfile(user.uid) || {
+                const profile = await getUserProfile(user.uid);
+                nextUser = {
                     uid: user.uid,
-                    fullName: user.displayName || user.email.split('@')[0],
                     email: user.email,
-                    role: 'member'
+                    fullName: profile?.fullName || user.displayName || user.email.split('@')[0],
+                    phone: profile?.phone || '',
+                    role: profile?.role || 'member',
+                    ...(profile || {})
                 };
             } catch (err) {
                 console.warn("Could not fetch Firestore user profile:", err);
                 nextUser = {
                     uid: user.uid,
-                    fullName: user.email.split('@')[0],
+                    fullName: user.displayName || user.email.split('@')[0],
                     email: user.email,
                     role: 'member'
                 };
             }
-
-            try {
-                localStorage.setItem(USER_CACHE_KEY, JSON.stringify(nextUser));
-            } catch { /* ignore storage quota errors */ }
-        } else {
-            localStorage.removeItem(USER_CACHE_KEY);
         }
 
-        const prevJson = JSON.stringify(AppState.currentUser);
-        const nextJson = JSON.stringify(nextUser);
-        const stateChanged = prevJson !== nextJson;
-
-        AppState.currentUser = nextUser;
+        saveCurrentUser(nextUser);
         authResolved = true;
-
-        if (stateChanged) {
-            renderUserNavPill();
-            window.dispatchEvent(new CustomEvent('user-state-changed', { detail: AppState.currentUser }));
-        }
 
         authCallbacks.forEach(cb => {
             try {
@@ -89,39 +76,13 @@ export function initAuth(onUserChanged) {
     });
 }
 
-export function renderUserNavPill() {
-    const container = document.getElementById('user-nav-container');
-    if (!container) return;
-
-    if (AppState.currentUser) {
-        const roleName = (AppState.currentUser.role || 'member').replace(/_/g, ' ');
-        container.innerHTML = `
-            <div class="header-user">
-                <a href="/pages/profile.html" class="header-user__info" title="View Profile & Issued Gear">
-                    <span class="header-user__name">${AppState.currentUser.fullName || 'Member'}</span>
-                    <span class="header-user__role">${roleName}</span>
-                </a>
-                <button type="button" onclick="handleUserLogout()" title="Sign Out" class="header-logout-btn">
-                    <i class="fa-solid fa-right-from-bracket"></i>
-                </button>
-            </div>
-        `;
-    } else {
-        container.innerHTML = `
-            <button type="button" onclick="openAuthModal()" class="btn btn--primary">
-                <i class="fa-solid fa-right-to-bracket"></i> Sign In
-            </button>
-        `;
-    }
-}
-
 export function openAuthModal(mode = 'login') {
     bindAuthModalEvents();
     window.toggleAuthMode(mode);
     const modal = document.getElementById('auth-modal');
     if (modal) {
         modal.classList.remove('hidden', 'is-hidden');
-        modal.style.display = ''; // Clear any leftover inline display:none
+        modal.style.display = '';
     }
 }
 
@@ -174,13 +135,11 @@ function bindAuthModalEvents() {
     if (!modal || modal.dataset.bound === 'true') return;
     modal.dataset.bound = 'true';
 
-    // Close button & backdrop click
     document.getElementById('btn-close-auth-modal')?.addEventListener('click', closeAuthModal);
     modal.addEventListener('click', (e) => {
         if (e.target === modal) closeAuthModal();
     });
 
-    // Mode switcher buttons
     document.getElementById('btn-goto-register')?.addEventListener('click', () => window.toggleAuthMode('register'));
     document.getElementById('btn-goto-login-from-reg')?.addEventListener('click', () => window.toggleAuthMode('login'));
     document.getElementById('btn-goto-reset')?.addEventListener('click', () => window.toggleAuthMode('reset'));
@@ -188,19 +147,48 @@ function bindAuthModalEvents() {
     document.getElementById('btn-goto-update-email')?.addEventListener('click', () => window.toggleAuthMode('update'));
     document.getElementById('btn-goto-login-from-update')?.addEventListener('click', () => window.toggleAuthMode('login'));
 
-    // Form submit handlers
     document.getElementById('login-form')?.addEventListener('submit', window.handleUserLogin);
     document.getElementById('register-form')?.addEventListener('submit', window.handleUserRegister);
     document.getElementById('reset-password-form')?.addEventListener('submit', window.handlePasswordReset);
     document.getElementById('update-email-form')?.addEventListener('submit', window.handleUpdateEmail);
+
+    document.getElementById('btn-google-auth-login')?.addEventListener('click', window.handleGoogleAuth);
+    document.getElementById('btn-google-auth-reg')?.addEventListener('click', window.handleGoogleAuth);
 }
 
-// Auto-bind once DOM is parsed (even if injected via header component)
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bindAuthModalEvents);
 } else {
     bindAuthModalEvents();
 }
+
+let googleAuthInProgress = false;
+
+window.handleGoogleAuth = async function () {
+    if (googleAuthInProgress) return;
+    googleAuthInProgress = true;
+
+    try {
+        const { user, profile } = await loginWithGoogleAccount();
+        const hydratedUser = {
+            uid: user.uid,
+            email: user.email,
+            fullName: profile?.fullName || user.displayName || user.email.split('@')[0],
+            phone: profile?.phone || '',
+            role: profile?.role || 'member',
+            ...(profile || {})
+        };
+        saveCurrentUser(hydratedUser);
+        if (typeof showToast === 'function') showToast(`Signed in as ${hydratedUser.fullName}!`);
+        closeAuthModal();
+    } catch (err) {
+        if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') return;
+        console.error("Google Auth Error:", err);
+        if (window.showAlert) window.showAlert("Google Sign-In Failed", err.message, "error");
+    } finally {
+        googleAuthInProgress = false;
+    }
+};
 
 window.handleUserLogin = async function (e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -220,46 +208,66 @@ window.handleUserLogin = async function (e) {
         const cred = await loginUserAccount(email, password);
         if (passwordEl) passwordEl.value = '';
 
-        // Immediately hydrate & notify header so menu updates without delay
         if (cred?.user) {
             const profile = await getUserProfile(cred.user.uid, true).catch(() => null);
-            AppState.currentUser = profile || {
+            const hydratedUser = {
                 uid: cred.user.uid,
-                fullName: cred.user.displayName || cred.user.email.split('@')[0],
                 email: cred.user.email,
-                role: 'member'
+                fullName: profile?.fullName || cred.user.displayName || cred.user.email.split('@')[0],
+                phone: profile?.phone || '',
+                role: profile?.role || 'member',
+                ...(profile || {})
             };
-            try {
-                localStorage.setItem(USER_CACHE_KEY, JSON.stringify(AppState.currentUser));
-            } catch { /* ignore */ }
-
-            renderUserNavPill();
-            window.dispatchEvent(new CustomEvent('user-state-changed', { detail: AppState.currentUser }));
+            saveCurrentUser(hydratedUser);
         }
 
         if (typeof showToast === 'function') showToast("Signed in successfully!");
         closeAuthModal();
-    } catch (err) {}
+    } catch (err) {
+        console.error("Authentication Error:", err);
+        if (err.code === 'auth/invalid-credential' || err.message?.includes('invalid-credential')) {
+            window.showAlert("Invalid Login Credentials", "Please check your email and password, or create an account if you haven't registered yet.", "error");
+        } else {
+            window.showAlert("Login Failed", err.message, "error");
+        }
+    }
 };
 
 window.handleUserRegister = async function (e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
 
-    const name = document.getElementById('reg-name')?.value?.trim();
+    const firstName = document.getElementById('reg-first-name')?.value?.trim();
+    const lastName = document.getElementById('reg-last-name')?.value?.trim();
     const phone = document.getElementById('reg-phone')?.value?.trim();
     const email = document.getElementById('reg-email')?.value?.trim();
     const password = document.getElementById('reg-password')?.value;
 
-    if (!email || !password || !name) {
-        window.showAlert("Registration Failed", "Please complete all required registration fields.", "error");
+    if (!firstName || !lastName || !email || !password) {
+        window.showAlert("Registration Failed", "Please enter your first name, last name, email, and password.", "error");
+        return;
+    }
+
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+        window.showAlert("Weak Password", passwordError, "warning");
         return;
     }
 
     try {
-        await registerUserAccount(email, password, name, phone);
+        const { user, profile } = await registerUserAccount(email, password, firstName, lastName, phone);
 
         const passwordEl = document.getElementById('reg-password');
         if (passwordEl) passwordEl.value = '';
+
+        saveCurrentUser({
+            uid: user.uid,
+            email: user.email,
+            fullName: profile.fullName,
+            firstName: profile.firstName,
+            lastName: profile.lastName,
+            phone: profile.phone,
+            role: profile.role
+        });
 
         if (typeof showToast === 'function') showToast("Account created and linked successfully!");
         closeAuthModal();
@@ -272,10 +280,7 @@ window.handleUserRegister = async function (e) {
 window.handleUserLogout = async function () {
     try {
         await logoutUserAccount();
-        localStorage.removeItem(USER_CACHE_KEY);
-        AppState.currentUser = null;
-        renderUserNavPill();
-        window.dispatchEvent(new CustomEvent('user-state-changed'));
+        saveCurrentUser(null);
         if (typeof showToast === 'function') showToast("Signed out.");
     } catch (err) {
         console.error("Logout failed:", err);
