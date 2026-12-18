@@ -1,5 +1,5 @@
-// /js/components/AppAlertModal.js - Global Custom Alert Component (Pure CSS)
-class AppAlertModal extends HTMLElement {
+// /js/components/appAlertModal.js - Global Custom Alert Component (Pure CSS)
+class appAlertModal extends HTMLElement {
     connectedCallback() {
         this.innerHTML = `
             <div id="global-alert-backdrop" class="modal-backdrop is-hidden no-print">
@@ -66,7 +66,7 @@ class AppAlertModal extends HTMLElement {
     }
 }
 
-customElements.define('app-alert-modal', AppAlertModal);
+customElements.define('app-alert-modal', appAlertModal);
 
 window.showAlert = function(title, message, type = 'warning') {
     let alertModal = document.querySelector('app-alert-modal');
@@ -79,4 +79,4 @@ window.showAlert = function(title, message, type = 'warning') {
     alertModal.show(title, message, type);
 };
 
-export { AppAlertModal };
+export { appAlertModal };

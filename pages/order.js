@@ -224,7 +224,6 @@ async function finalizeCheckout() {
 
         AppState.cart = [];
         saveCart();
-        window.dispatchEvent(new CustomEvent('cart-updated'));
 
         showToast("Equipment requested for " + name);
         window.location.href = '/pages/confirmation.html';

@@ -1,11 +1,17 @@
-// /pages/supply.js - Pending Member Equipment Requests & Hand-Out Queue (Pure CSS)
+// /pages/supply.js - Pending Member Equipment Requests, Hand-Out Queue & Supply Stats (Pure CSS)
 import { AppState, showToast } from '/js/state.js';
 import { initAuth } from '/js/auth.js';
 import {
+    db,
     issueSupplyItem,
     cancelPendingRequest,
-    getAllPendingRequests
+    getAllPendingRequests,
+    getAllIssuedEquipment
 } from '/js/firebase-db.js';
+import {
+    collection,
+    getDocs
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 let activeConfirmCallback = null;
 
@@ -15,12 +21,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initAuth(async (user) => {
         AppState.currentUser = user;
-        await refreshPendingRequests();
+        await Promise.all([
+            refreshPendingRequests(),
+            refreshSupplyStats()
+        ]);
     });
 });
 
 function formatSizeDisplay(sizeKey) {
     return sizeKey === "OS" ? "One Size" : sizeKey;
+}
+
+function toDateObj(ts) {
+    if (!ts) return null;
+    try {
+        return typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    } catch {
+        return null;
+    }
+}
+
+function formatMonthLabel(monthKey) {
+    if (!monthKey || monthKey === 'Unknown') return 'Unknown';
+    const [year, month] = monthKey.split('-');
+    const date = new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
 /* --- STYLED NEUMORPHIC CONFIRMATION MODAL --- */
@@ -125,7 +150,7 @@ function setupQueueEvents() {
             try {
                 confirmBtn.disabled = true;
                 await issueSupplyItem(issueRecordId);
-                await refreshPendingRequests();
+                await Promise.all([refreshPendingRequests(), refreshSupplyStats()]);
                 showToast("Item marked as ISSUED and linked to member!");
             } catch (err) {
                 confirmBtn.disabled = false;
@@ -196,4 +221,148 @@ function renderPendingOrdersQueue() {
             </td>
         </tr>
     `).join('');
+}
+
+/* --- SUPPLY STATS, MONTHLY ISSUANCE, VIEWS & REMOVAL LOG --- */
+async function refreshSupplyStats() {
+    try {
+        const [issuedItems, logsSnap, statsSnap] = await Promise.all([
+            getAllIssuedEquipment().catch(() => []),
+            getDocs(collection(db, "supply_logs")).catch(() => null),
+            getDocs(collection(db, "item_stats")).catch(() => null)
+        ]);
+
+        const logs = logsSnap ? logsSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+        const viewsList = statsSnap ? statsSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+
+        renderMonthlyIssuedStats(issuedItems || []);
+        renderMostViewedItems(viewsList);
+        renderRemovalLogs(logs);
+    } catch (err) {
+        console.warn("Could not load supply stats:", err);
+    }
+}
+
+function renderMonthlyIssuedStats(issuedItems) {
+    const monthlyTbody = document.getElementById('stats-monthly-tbody');
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const monthMap = new Map();
+    let totalValueLoaned = 0;
+
+    issuedItems.forEach(item => {
+        const price = parseFloat(item.price) || 0;
+        totalValueLoaned += price;
+
+        const d = toDateObj(item.issuedAt || item.requestedAt);
+        const key = d
+            ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+            : 'Unknown';
+
+        if (!monthMap.has(key)) {
+            monthMap.set(key, { count: 0, value: 0 });
+        }
+        const entry = monthMap.get(key);
+        entry.count += 1;
+        entry.value += price;
+    });
+
+    const currentMonthData = monthMap.get(currentMonthKey) || { count: 0, value: 0 };
+
+    const monthCountEl = document.getElementById('stat-issued-month');
+    const monthLabelEl = document.getElementById('stat-issued-month-label');
+    const totalCountEl = document.getElementById('stat-total-issued');
+    const totalValEl = document.getElementById('stat-total-issued-value');
+
+    if (monthCountEl) monthCountEl.textContent = currentMonthData.count;
+    if (monthLabelEl) monthLabelEl.textContent = formatMonthLabel(currentMonthKey);
+    if (totalCountEl) totalCountEl.textContent = issuedItems.length;
+    if (totalValEl) totalValEl.textContent = `$${totalValueLoaned.toFixed(2)} value on loan`;
+
+    if (!monthlyTbody) return;
+
+    const sortedMonths = Array.from(monthMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+    if (sortedMonths.length === 0) {
+        monthlyTbody.innerHTML = `<tr><td colspan="3" class="table-empty-cell">No issued items recorded yet.</td></tr>`;
+        return;
+    }
+
+    monthlyTbody.innerHTML = sortedMonths.map(([monthKey, stats]) => `
+        <tr>
+            <td><strong>${formatMonthLabel(monthKey)}</strong></td>
+            <td class="font-mono">${stats.count} ${stats.count === 1 ? 'item' : 'items'}</td>
+            <td style="text-align:right;" class="font-mono"><strong>$${stats.value.toFixed(2)}</strong></td>
+        </tr>
+    `).join('');
+}
+
+function renderMostViewedItems(viewsList) {
+    const tbody = document.getElementById('stats-views-tbody');
+    const topItemEl = document.getElementById('stat-top-item');
+    const topViewsEl = document.getElementById('stat-top-item-views');
+
+    const sorted = [...viewsList].sort((a, b) => (b.views || 0) - (a.views || 0));
+
+    if (sorted.length > 0 && (sorted[0].views || 0) > 0) {
+        if (topItemEl) topItemEl.textContent = sorted[0].title || sorted[0].itemId || 'Item';
+        if (topViewsEl) topViewsEl.textContent = `${sorted[0].views} ${sorted[0].views === 1 ? 'view' : 'views'}`;
+    } else {
+        if (topItemEl) topItemEl.textContent = '--';
+        if (topViewsEl) topViewsEl.textContent = 'No views recorded yet';
+    }
+
+    if (!tbody) return;
+
+    if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="2" class="table-empty-cell">No item views recorded yet.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = sorted.slice(0, 10).map(item => `
+        <tr>
+            <td><strong>${item.title || item.itemId || 'Untitled Item'}</strong></td>
+            <td style="text-align:right;" class="font-mono">
+                <span class="badge badge--in">${item.views || 0}</span>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function renderRemovalLogs(logs) {
+    const tbody = document.getElementById('stats-logs-tbody');
+    if (!tbody) return;
+
+    const sorted = [...logs].sort((a, b) => {
+        const da = toDateObj(a.timestamp)?.getTime() || 0;
+        const db = toDateObj(b.timestamp)?.getTime() || 0;
+        return db - da;
+    });
+
+    if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="table-empty-cell">No removed or archived supply items logged yet.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = sorted.slice(0, 50).map(log => {
+        const d = toDateObj(log.timestamp);
+        const dateStr = d
+            ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            : 'Recent';
+        const badgeClass = log.action === 'DELETED' || log.action === 'BULK_REMOVED'
+            ? 'badge--low'
+            : 'badge--neutral';
+
+        return `
+            <tr>
+                <td style="color:var(--text-muted);">${dateStr}</td>
+                <td class="font-mono"><strong>${log.locationCode || 'N/A'}</strong></td>
+                <td><strong>${log.title || 'Untitled Item'}</strong></td>
+                <td><span class="badge ${badgeClass}">${(log.action || 'REMOVED').replace(/_/g, ' ')}</span></td>
+                <td style="text-align:right;" class="font-mono">
+                    ${log.qty || 1}x &bull; $${(parseFloat(log.price) || 0).toFixed(2)}
+                </td>
+            </tr>
+        `;
+    }).join('');
 }

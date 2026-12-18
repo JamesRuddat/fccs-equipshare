@@ -2,16 +2,75 @@
 import { AppState, saveCart, showToast } from '/js/state.js';
 import { auth } from '/js/firebase-db.js';
 
+function resolveItemVariantId(item) {
+    if (!item) return '';
+
+    const selectedSize = (item.selectedSize || 'OS').trim().toUpperCase();
+    const variantMap = item.variantMap || {};
+
+    // 1. Try matching the selected size against Shopify variant titles
+    for (const [vTitle, vId] of Object.entries(variantMap)) {
+        const cleanTitle = String(vTitle || '').trim().toUpperCase();
+        if (cleanTitle === selectedSize || (selectedSize !== 'OS' && cleanTitle.includes(selectedSize))) {
+            return String(vId).trim();
+        }
+    }
+
+    // 2. Fallback to the item's default variantId
+    if (item.variantId && String(item.variantId).trim()) {
+        return String(item.variantId).trim();
+    }
+
+    // 3. Fallback to ?variant= inside vanguardUrl
+    if (item.vanguardUrl) {
+        try {
+            return new URL(item.vanguardUrl.trim()).searchParams.get('variant') || '';
+        } catch { /* ignore invalid URLs */ }
+    }
+
+    return '';
+}
+
+export function buildVanguardCartUrlFromCart(cart) {
+    const qtyByVariant = new Map();
+
+    for (const item of cart || []) {
+        const variantId = resolveItemVariantId(item);
+        if (!variantId) continue;
+
+        const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+        qtyByVariant.set(variantId, (qtyByVariant.get(variantId) || 0) + qty);
+    }
+
+    if (qtyByVariant.size === 0) return '';
+
+    const parts = Array.from(qtyByVariant.entries()).map(([vId, qty]) => `${vId}:${qty}`);
+    return `https://www.vanguardmil.com/cart/${parts.join(',')}`;
+}
+
 export function renderCartDrawer() {
     const container = document.getElementById('cart-items-container');
     const badgeEl = document.getElementById('cart-badge');
     const drawerCountEl = document.getElementById('cart-drawer-count');
+    const totalValEl = document.getElementById('cart-total-value');
+    const buyVanguardBtn = document.getElementById('btn-cart-buy-vanguard');
 
     const cart = AppState.cart || [];
     const totalItemCount = cart.reduce((sum, item) => sum + (parseInt(item.quantity, 10) || 1), 0);
+    const totalValue = cart.reduce((sum, item) => {
+        const price = parseFloat(item.price) || 0;
+        const qty = parseInt(item.quantity, 10) || 1;
+        return sum + price * qty;
+    }, 0);
 
     if (badgeEl) badgeEl.textContent = totalItemCount;
     if (drawerCountEl) drawerCountEl.textContent = totalItemCount;
+    if (totalValEl) totalValEl.textContent = `$${totalValue.toFixed(2)}`;
+
+    if (buyVanguardBtn) {
+        const hasVanguardItems = Boolean(buildVanguardCartUrlFromCart(cart));
+        buyVanguardBtn.classList.toggle('is-hidden', !hasVanguardItems);
+    }
 
     if (!container) return;
 
@@ -66,6 +125,7 @@ export function setupCartDrawer() {
         const closeBtn = e.target.closest('#btn-close-cart-drawer');
         const clearBtn = e.target.closest('#btn-clear-cart');
         const proceedBtn = e.target.closest('#btn-proceed-picklist');
+        const buyVanguardBtn = e.target.closest('#btn-cart-buy-vanguard');
 
         const removeBtn = e.target.closest('[data-action="remove-cart-item"]');
         const qtyBtn = e.target.closest('[data-action="adjust-cart-qty"]');
@@ -112,6 +172,14 @@ export function setupCartDrawer() {
             AppState.cart = [];
             saveCart();
             showToast("Cart cleared.");
+        } else if (buyVanguardBtn) {
+            e.preventDefault();
+            const url = buildVanguardCartUrlFromCart(AppState.cart || []);
+            if (!url) {
+                showToast("No items with a Vanguard variant ID in cart.");
+                return;
+            }
+            window.open(url, '_blank', 'noopener');
         } else if (proceedBtn) {
             e.preventDefault();
 

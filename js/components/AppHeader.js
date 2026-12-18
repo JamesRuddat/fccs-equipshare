@@ -1,9 +1,9 @@
-// /js/components/AppHeader.js - Smooth Role-Aware Navigation Header Shell (Pure CSS)
+// /js/components/appHeader.js - Smooth Role-Aware Navigation Header Shell (Pure CSS)
 import { AppState } from '/js/state.js';
 import { ROLES, PERMISSIONS, hasPermission } from '/js/roles.js';
 import { initAuth } from '/js/auth.js';
 
-const PARTIALS_STORAGE_KEY = 'Equipshare_partials_v4';
+const PARTIALS_STORAGE_KEY = 'Equipshare_partials_v7';
 
 const PartialCache = (() => {
     try {
@@ -14,14 +14,15 @@ const PartialCache = (() => {
                 cart: parsed.cart || null,
                 requisition: parsed.requisition || null,
                 auth: parsed.auth || null,
+                itemModals: parsed.itemModals || null,
                 fetchPromise: null
             };
         }
     } catch { /* ignore storage errors */ }
-    return { cart: null, requisition: null, auth: null, fetchPromise: null };
+    return { cart: null, requisition: null, auth: null, itemModals: null, fetchPromise: null };
 })();
 
-class AppHeader extends HTMLElement {
+class appHeader extends HTMLElement {
     constructor() {
         super();
         this._hasStateListener = false;
@@ -71,7 +72,7 @@ class AppHeader extends HTMLElement {
     }
 
     async fetchPartials() {
-        if (PartialCache.cart !== null && PartialCache.requisition !== null && PartialCache.auth !== null) {
+        if (PartialCache.cart !== null && PartialCache.requisition !== null && PartialCache.auth !== null && PartialCache.itemModals !== null) {
             return PartialCache;
         }
         if (PartialCache.fetchPromise) return PartialCache.fetchPromise;
@@ -90,17 +91,20 @@ class AppHeader extends HTMLElement {
         PartialCache.fetchPromise = Promise.all([
             fetchPartial('/partials/cart-drawer.html'),
             fetchPartial('/partials/requisition-drawer.html'),
-            fetchPartial('/partials/auth-modal.html')
-        ]).then(([cartHtml, requisitionHtml, authHtml]) => {
+            fetchPartial('/partials/auth-modal.html'),
+            fetchPartial('/partials/item-modals.html')
+        ]).then(([cartHtml, requisitionHtml, authHtml, itemModalsHtml]) => {
             PartialCache.cart = cartHtml;
             PartialCache.requisition = requisitionHtml;
             PartialCache.auth = authHtml;
+            PartialCache.itemModals = itemModalsHtml;
 
             try {
                 sessionStorage.setItem(PARTIALS_STORAGE_KEY, JSON.stringify({
                     cart: cartHtml,
                     requisition: requisitionHtml,
-                    auth: authHtml
+                    auth: authHtml,
+                    itemModals: itemModalsHtml
                 }));
             } catch { /* ignore quota errors */ }
 
@@ -120,7 +124,7 @@ class AppHeader extends HTMLElement {
             this.appendChild(container);
         }
 
-        container.innerHTML = (partials.cart || '') + (partials.requisition || '') + (partials.auth || '');
+        container.innerHTML = (partials.cart || '') + (partials.requisition || '') + (partials.auth || '') + (partials.itemModals || '');
         this.setupAuthAndNavListeners();
         this.syncBadges();
         this.startGuestSignupPromptTimer();
@@ -178,7 +182,7 @@ class AppHeader extends HTMLElement {
             <hr style="border: none; border-top: 1px solid #334155; margin: 0.25rem 0;">
             ${user ? `
                 <a href="/pages/profile.html" class="mobile-drawer__link">
-                    <i class="fa-solid fa-user"></i> Profile &amp; Issued Gear (${this.getDisplayLastName(user)})
+                    <i class="fa-solid fa-user"></i>Profile &amp; Issued Gear
                 </a>
                 <button type="button" id="btn-mobile-user-logout" class="mobile-drawer__link" style="width: 100%; text-align: left; color: #f87171;">
                     <i class="fa-solid fa-right-from-bracket"></i> Sign Out
@@ -316,14 +320,13 @@ class AppHeader extends HTMLElement {
             `;
         }
 
-        const shortName = this.getDisplayLastName(user);
         const roleLabel = (user.role || ROLES.MEMBER).replace(/_/g, ' ');
 
         return `
             <div class="header-user-dropdown" style="position: relative;">
-                <button type="button" id="btn-user-menu-toggle" class="header-user" title="${user.fullName || shortName}" style="display: flex; align-items: center; gap: 0.40rem; padding: 0.30rem 0.6rem; border-radius: var(--radius-md); background: var(--chrome-dark-elevated);">
+                <button type="button" id="btn-user-menu-toggle" class="header-user" title="${user.fullName}" style="display: flex; align-items: center; gap: 0.40rem; padding: 0.30rem 0.6rem; border-radius: var(--radius-md); background: var(--chrome-dark-elevated);">
                     <div class="header-user__info" style="display: block; text-align: right;">
-                        <span class="header-user__name">${shortName}</span>
+                        <span class="header-user__name">${user.fullName}</span>
                         <span class="header-user__role">${roleLabel}</span>
                     </div>
                     <i class="fa-solid fa-chevron-down" style="font-size: 0.625rem; color: #94a3b8;"></i>
@@ -331,7 +334,7 @@ class AppHeader extends HTMLElement {
 
                 <div id="user-account-menu" class="is-hidden" style="position: absolute; right: 0; top: calc(100% + 0.45rem); min-width: 12.5rem; background: var(--bg-canvas); color: var(--text-main); border-radius: var(--radius-md); box-shadow: 0 12px 28px rgba(0,0,0,0.28); padding: 0.4rem; z-index: 60; display: flex; flex-direction: column; gap: 0.2rem;">
                     <div style="padding: 0.35rem 0.65rem; font-size: 0.6875rem; font-weight: 700; color: var(--text-subtle);">
-                        ${user.fullName || shortName}
+                        ${user.fullName}
                     </div>
                     <a href="/pages/profile.html" class="mobile-drawer__link" style="color: var(--text-main); border-radius: var(--radius-sm);">
                         <i class="fa-solid fa-user"></i> Profile &amp; Issued Gear
@@ -505,6 +508,6 @@ class AppHeader extends HTMLElement {
     }
 }
 
-customElements.define('app-header', AppHeader);
+customElements.define('app-header', appHeader);
 
-export { AppHeader };
+export { appHeader };

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Netlify Forms Schema</title>
+</head>
+<body>
+    <!-- Booster Requisition Form -->
+    <form name="booster-requisition" netlify netlify-honeypot="bot-field" hidden>
+        <input type="hidden" name="form-name" value="booster-requisition" />
+        <input type="hidden" name="requested_by" />
+        <input type="hidden" name="estimated_total" />
+        <input type="hidden" name="vanguard_cart_url" />
+        <textarea name="requisition_items"></textarea>
+        <textarea name="notes"></textarea>
+    </form>
+
+    <!-- Low Stock Alert Form -->
+    <form name="low-stock-alert" netlify netlify-honeypot="bot-field" hidden>
+        <input type="hidden" name="form-name" value="low-stock-alert" />
+        <input type="hidden" name="item_title" />
+        <input type="hidden" name="location_code" />
+        <input type="hidden" name="current_stock" />
+        <input type="hidden" name="threshold" />
+        <input type="hidden" name="size_breakdown" />
+        <input type="hidden" name="sku" />
+        <input type="hidden" name="vanguard_url" />
+        <textarea name="message"></textarea>
+    </form>
+</body>
+</html>

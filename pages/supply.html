@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#0f172a">
-    <title>EquipShare | Pending Supply Requests</title>
+    <title>EquipShare | Supply Requests &amp; Stats</title>
     <link rel="icon" type="image/x-icon" href="/assets/Awesome-Boxes-Packing.svg">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -26,9 +26,9 @@
         <!-- HERO BANNER -->
         <section class="hero-banner" style="--hero-bg: url('/assets/Snow.jpg');">
             <div>
-                <h1 class="hero-banner__title">Pending Supply Requests</h1>
+                <h1 class="hero-banner__title">Supply Requests &amp; Stats</h1>
                 <p class="hero-banner__subtitle">
-                    Review member equipment reservations, hand out gear at supply, or cancel requests to return items to stock.
+                    Review member equipment reservations, hand out gear at supply, and track monthly issuance, removals, and popular items.
                 </p>
             </div>
 
@@ -70,6 +70,110 @@
                         <tr>
                             <td colspan="6" style="text-align:center; padding:1.5rem;">Loading pending requests...</td>
                         </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- KPI STAT CARDS -->
+        <section class="stats-grid" aria-label="Supply statistics summary">
+            <div class="card stat-card stat-card--brand">
+                <div class="stat-card__top">
+                    <span>Issued This Month</span>
+                    <i class="fa-solid fa-calendar-check"></i>
+                </div>
+                <div id="stat-issued-month" class="stat-card__value stat-card__value--brand">0</div>
+                <div id="stat-issued-month-label" class="stat-card__meta">Current month</div>
+            </div>
+
+            <div class="card stat-card stat-card--amber">
+                <div class="stat-card__top">
+                    <span>Total Currently Issued</span>
+                    <i class="fa-solid fa-boxes-packing"></i>
+                </div>
+                <div id="stat-total-issued" class="stat-card__value stat-card__value--amber">0</div>
+                <div id="stat-total-issued-value" class="stat-card__meta">$0.00 value on loan</div>
+            </div>
+
+            <div class="card stat-card stat-card--black">
+                <div class="stat-card__top">
+                    <span>Top Viewed Item</span>
+                    <i class="fa-solid fa-fire"></i>
+                </div>
+                <div id="stat-top-item" class="stat-card__value" style="font-size:0.95rem; line-height:1.25;">--</div>
+                <div id="stat-top-item-views" class="stat-card__meta">0 views</div>
+            </div>
+        </section>
+
+        <!-- MONTHLY ISSUED & MOST VIEWED -->
+        <section class="split-grid split-grid--7-5">
+            <!-- MONTHLY ISSUED BREAKDOWN -->
+            <div class="card space-y-4">
+                <div class="section-header" style="margin-bottom:0;">
+                    <h2 class="section-header__title">
+                        <i class="fa-solid fa-chart-column"></i> Items Issued Each Month
+                    </h2>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Month</th>
+                                <th>Items Issued</th>
+                                <th style="text-align:right;">Total Value</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stats-monthly-tbody">
+                            <tr><td colspan="3" class="table-empty-cell">Loading monthly stats...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- MOST VIEWED / CLICKED ITEMS -->
+            <div class="card space-y-4">
+                <div class="section-header" style="margin-bottom:0;">
+                    <h2 class="section-header__title">
+                        <i class="fa-solid fa-eye"></i> Most Viewed Items
+                    </h2>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th style="text-align:right;">Views</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stats-views-tbody">
+                            <tr><td colspan="2" class="table-empty-cell">Loading view stats...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- REMOVED FROM SUPPLY AUDIT LOG -->
+        <section class="card space-y-4">
+            <div class="section-header" style="margin-bottom:0;">
+                <h2 class="section-header__title">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Removed from Supply Log
+                </h2>
+                <span class="badge badge--neutral">Audit History</span>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Tag</th>
+                            <th>Item</th>
+                            <th>Action</th>
+                            <th style="text-align:right;">Qty / Value</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stats-logs-tbody">
+                        <tr><td colspan="5" class="table-empty-cell">Loading removal logs...</td></tr>
                     </tbody>
                 </table>
             </div>

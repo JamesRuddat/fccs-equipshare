@@ -1,7 +1,7 @@
 // /js/components.js - Single Entry Point for Web Components, Drawers & Global Session Initialization
-import { AppAlertModal } from '/js/components/AppAlertModal.js';
-import { AppHeader } from '/js/components/AppHeader.js';
-import { AppFooter } from '/js/components/AppFooter.js';
+import { appAlertModal } from '/js/components/appAlertModal.js';
+import { appHeader } from '/js/components/appHeader.js';
+import { appFooter } from '/js/components/appFooter.js';
 
 import { initAuth } from '/js/auth.js';
 import { setupCartDrawer } from '/js/modules/cartDrawer.js';
@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 export {
-    AppAlertModal,
-    AppHeader,
-    AppFooter
+    appAlertModal,
+    appHeader,
+    appFooter
 };

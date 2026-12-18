@@ -68,15 +68,6 @@
 
     <app-header></app-header>
 
-    <!-- Hidden static form for Netlify build-time parser -->
-    <form name="booster-requisition" netlify netlify-honeypot="bot-field" hidden>
-        <input type="hidden" name="form-name" value="booster-requisition" />
-        <input type="hidden" name="requested_by" />
-        <input type="hidden" name="estimated_total" />
-        <textarea name="requisition_items"></textarea>
-        <textarea name="notes"></textarea>
-    </form>
-
     <main class="page-container">
 
         <!-- HERO BANNER -->
@@ -129,13 +120,20 @@
                 </select>
 
                 <select id="shop-size-filter" class="form-select filter-select">
-                    <option value="ALL">All Sizes</option>
+                    <option value="ALL">All Types</option>
                 </select>
 
                 <select id="shop-status-filter" class="form-select filter-select">
                     <option value="IN">In Supply Only</option>
-                    <option value="ALL">All Items</option>
+                    <option selected value="ALL">All Items</option>
                     <option value="OUT">Out / Vanguard</option>
+                </select>
+
+                <select id="catalog-sort-select" class="form-select filter-select" title="Sort catalog items">
+                    <option value="stock">Sort: In Stock First</option>
+                    <option value="title-asc">Sort: Name (A-Z)</option>
+                    <option value="price-asc">Sort: Price (Low - High)</option>
+                    <option value="price-desc">Sort: Price (High - Low)</option>
                 </select>
 
                 <button type="button" id="btn-reset-filters" class="btn btn--neu is-hidden">
@@ -143,6 +141,9 @@
                 </button>
             </div>
         </section>
+
+        <!-- QUICK CATEGORY PILL BAR -->
+        <div id="catalog-filter-pills" style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-bottom:1rem;"></div>
 
         <!-- PRODUCT GRID -->
         <section aria-label="Catalog items">
@@ -229,11 +230,12 @@
                                         <th style="width:7.5rem;">Area</th>
                                         <th style="min-width:11rem;">Title</th>
                                         <th style="width:8.5rem;">Categories</th>
-                                        <th style="width:5rem;">Price ($)</th>
-                                        <th style="min-width:11rem;">Stock (e.g. 38R: 4)</th>
-                                        <th style="min-width:10rem;">Image URL / Path</th>
+                                        <th style="width:5rem;">Price</th>
+                                        <th style="min-width:11rem;">Stock</th>
+                                        <th style="min-width:10rem;">Image URL</th>
                                         <th style="min-width:10rem;">Vanguard URL</th>
                                         <th style="width:3.5rem; text-align:center;">Hide</th>
+                                        <th style="width:3.5rem; text-align:center;">Pairs</th>
                                         <th style="width:2.5rem;"></th>
                                     </tr>
                                 </thead>
@@ -263,138 +265,6 @@
                     </button>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- DIRECT ISSUE GEAR MODAL -->
-    <div id="direct-issue-modal" class="modal-backdrop is-hidden no-print">
-        <div class="modal-dialog">
-            <div class="modal-header">
-                <h3 class="section-header__title"><i class="fa-solid fa-hand-holding-hand"></i> Direct Issue Gear</h3>
-                <button type="button" id="btn-close-direct-issue-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form id="direct-issue-form" class="modal-body">
-                <div class="form-group">
-                    <label class="form-label">Item</label>
-                    <div id="direct-issue-item-title" class="well font-mono"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Select Size</label>
-                    <select id="direct-issue-size-select" class="form-select"></select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Assign To Member</label>
-                    <select id="direct-issue-member-select" class="form-select" required></select>
-                </div>
-                <div class="modal-footer" style="padding:0; border:none;">
-                    <button type="button" id="btn-cancel-direct-issue-modal" class="btn btn--neu">Cancel</button>
-                    <button type="submit" id="btn-submit-direct-issue" class="btn btn--indigo">
-                        <i class="fa-solid fa-check"></i> Confirm &amp; Issue Gear
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- UNIFIED ITEM MODAL (ADD & EDIT) -->
-    <div id="item-modal" class="modal-backdrop is-hidden no-print">
-        <div class="modal-dialog">
-            <div class="modal-header">
-                <div>
-                    <h3 id="modal-title" class="section-header__title">Add New Item</h3>
-                    <p class="toolbar__subtitle">Configure tag, pricing, categories, and size inventory</p>
-                </div>
-                <button type="button" id="btn-close-item-modal" class="btn btn--neu"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <form id="item-form" class="modal-body">
-                <input type="hidden" id="form-doc-id">
-
-                <div class="form-group">
-                    <label class="form-label">Title *</label>
-                    <input type="text" id="form-title" required placeholder="e.g. Short Sleeve Blues Shirt - Male" class="form-input">
-                </div>
-
-                <div class="grid-3">
-                    <div class="form-group">
-                        <label class="form-label">Tag (AA-00) *</label>
-                        <input type="text" id="form-location-code" required placeholder="A1-04" class="form-input font-mono">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Area</label>
-                        <input type="text" id="form-location" placeholder="Rack 2" class="form-input">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Value ($)</label>
-                        <input type="number" step="0.01" id="form-price" placeholder="45.00" class="form-input">
-                    </div>
-                </div>
-
-                <!-- Categories -->
-                <div class="form-group">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <label class="form-label">Categories</label>
-                        <button type="button" id="btn-toggle-cat-edit" class="vanguard-link" style="text-decoration:none;">
-                            <span id="label-cat-edit-toggle">Edit Names</span>
-                        </button>
-                    </div>
-                    <div id="category-checkboxes-container" class="pill-group"></div>
-                    <div id="category-inline-editor" class="is-hidden space-y-2"></div>
-                    <div style="display:flex; gap:0.5rem; margin-top:0.25rem;">
-                        <input type="text" id="input-new-category" placeholder="Add new category..." class="form-input">
-                        <button type="button" id="btn-add-new-category" class="btn btn--neu">+ Add</button>
-                    </div>
-                </div>
-
-                <!-- Sizes & Stock -->
-                <div class="form-group">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                        <label class="form-label">Sizes &amp; Stock</label>
-                        <div style="display:flex; gap:0.5rem; font-size:0.6875rem;">
-                            <button type="button" id="preset-s-m-l" class="vanguard-link" style="text-decoration:none;">S-M-L</button>
-                            <button type="button" id="preset-ocp" class="vanguard-link" style="text-decoration:none;">OCP</button>
-                            <button type="button" id="preset-hats" class="vanguard-link" style="text-decoration:none;">Hats</button>
-                            <button type="button" id="preset-female" class="vanguard-link" style="text-decoration:none;">Female</button>
-                            <button type="button" id="preset-dress-shirts" class="vanguard-link" style="text-decoration:none;">Shirts</button>
-                        </div>
-                    </div>
-                    <div id="size-rows-container"></div>
-                    <button type="button" id="btn-add-size-row" class="btn btn--neu" style="align-self:flex-start;">
-                        <i class="fa-solid fa-plus"></i> Add Row
-                    </button>
-                </div>
-
-                <!-- Image & Vanguard -->
-                <div class="form-group">
-                    <label class="form-label">Image</label>
-                    <div style="display:flex; align-items:center; gap:0.75rem;">
-                        <img id="modal-image-preview" src="" alt="Preview" class="is-hidden" style="width:2.75rem; height:2.75rem; object-fit:contain; border-radius:0.5rem;">
-                        <input type="text" id="form-image-path" placeholder="Paste image URL or upload..." class="form-input font-mono">
-                        <label for="form-image-file" class="btn btn--neu" style="cursor:pointer;">Upload</label>
-                        <input type="file" id="form-image-file" accept="image/*" class="is-hidden">
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">Vanguard URL (Optional)</label>
-                    <input type="url" id="form-vanguard-url" placeholder="https://www.vanguardmil.com/..." class="form-input">
-                </div>
-
-                <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.75rem; cursor:pointer;">
-                    <input type="checkbox" id="form-hide-from-catalog">
-                    <span>Hide from catalog (Internal squadron asset only)</span>
-                </label>
-
-                <div class="modal-footer" style="padding:0.75rem 0 0; justify-content:space-between;">
-                    <button type="button" id="btn-delete-item-modal" class="btn btn--danger is-hidden">
-                        <i class="fa-solid fa-trash-can"></i> Delete
-                    </button>
-                    <div style="display:flex; gap:0.5rem; margin-left:auto;">
-                        <button type="button" id="btn-cancel-item-modal" class="btn btn--neu">Cancel</button>
-                        <button type="submit" id="btn-submit-item" class="btn btn--primary">Save</button>
-                    </div>
-                </div>
-            </form>
         </div>
     </div>
 

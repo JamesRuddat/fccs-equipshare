@@ -1,5 +1,5 @@
-// /js/components/AppFooter.js - Global Footer & Donation Banner Component (Pure CSS)
-class AppFooter extends HTMLElement {
+// /js/components/appFooter.js - Global Footer & Donation Banner Component (Pure CSS)
+class appFooter extends HTMLElement {
     connectedCallback() {
         this.innerHTML = `
             <!-- Global Donation & Booster Club Banner -->
@@ -49,6 +49,6 @@ class AppFooter extends HTMLElement {
     }
 }
 
-customElements.define('app-footer', AppFooter);
+customElements.define('app-footer', appFooter);
 
-export { AppFooter };
+export { appFooter };

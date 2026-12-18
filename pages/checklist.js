@@ -110,11 +110,11 @@ function setupTabHandlers() {
         btn?.addEventListener('click', () => {
             activeCategory = id;
             tabs.forEach(t => {
-                t.btn?.classList.remove('bg-cap-blue', 'text-white');
-                t.btn?.classList.add('bg-white', 'text-slate-600');
+                t.btn?.classList.remove('is-active', 'btn--primary');
+                t.btn?.classList.add('btn--neu');
             });
-            btn.classList.add('bg-cap-blue', 'text-white');
-            btn.classList.remove('bg-white', 'text-slate-600');
+            btn.classList.add('is-active');
+            btn.classList.remove('btn--neu');
             renderChecklist();
         });
     });
@@ -134,19 +134,18 @@ function renderChecklist() {
     const sections = UNIFORM_CHECKLIST_DATA[activeCategory] || [];
 
     container.innerHTML = sections.map(sec => `
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-            <h3 class="font-extrabold text-slate-900 text-sm border-b border-slate-100 pb-2 flex items-center justify-between">
-                <span>${sec.title}</span>
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">CAPR 39-1</span>
-            </h3>
-            <div class="space-y-2">
+        <div class="card" style="display:flex; flex-direction:column; gap:0.75rem;">
+            <div class="section-header" style="margin-bottom:0;">
+                <h3 class="section-header__title">${sec.title}</h3>
+                <span class="badge badge--cap">CAPR 39-1</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:0.45rem;">
                 ${sec.items.map(item => {
                     const checked = !!checklistState[item.id];
                     return `
-                        <label class="flex items-start gap-3 p-2.5 rounded-xl border border-slate-100 hover:bg-slate-50 transition cursor-pointer">
-                            <input type="checkbox" data-item-id="${item.id}" ${checked ? 'checked' : ''} 
-                                class="checklist-checkbox mt-0.5 h-4 w-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300">
-                            <span class="text-xs font-medium ${checked ? 'line-through text-slate-400' : 'text-slate-700'}">
+                        <label class="well" style="display:flex; align-items:flex-start; gap:0.65rem; padding:0.6rem 0.75rem; cursor:pointer;">
+                            <input type="checkbox" data-item-id="${item.id}" ${checked ? 'checked' : ''} class="checklist-checkbox" style="margin-top:0.15rem;">
+                            <span style="font-size:0.8125rem; font-weight:500; ${checked ? 'text-decoration:line-through; color:var(--text-subtle);' : 'color:var(--text-main);'}">
                                 ${item.text}
                             </span>
                         </label>
@@ -156,23 +155,16 @@ function renderChecklist() {
         </div>
     `).join('');
 
-    // Wire Checkbox Listeners
     container.querySelectorAll('.checklist-checkbox').forEach(chk => {
         chk.addEventListener('change', (e) => {
             const id = e.target.dataset.itemId;
             checklistState[id] = e.target.checked;
             saveChecklistState();
-            
-            // Toggle strike-through text instantly
+
             const textSpan = e.target.closest('label')?.querySelector('span');
             if (textSpan) {
-                if (e.target.checked) {
-                    textSpan.classList.add('line-through', 'text-slate-400');
-                    textSpan.classList.remove('text-slate-700');
-                } else {
-                    textSpan.classList.remove('line-through', 'text-slate-400');
-                    textSpan.classList.add('text-slate-700');
-                }
+                textSpan.style.textDecoration = e.target.checked ? 'line-through' : 'none';
+                textSpan.style.color = e.target.checked ? 'var(--text-subtle)' : 'var(--text-main)';
             }
         });
     });

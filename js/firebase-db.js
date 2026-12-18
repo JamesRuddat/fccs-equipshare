@@ -3,7 +3,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/fireba
 import {
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
     collection, doc, setDoc, getDoc, updateDoc, deleteDoc,
-    addDoc, getDocs, query, where, or, and, serverTimestamp, runTransaction, writeBatch
+    addDoc, getDocs, query, where, or, and, serverTimestamp, runTransaction, writeBatch,
+    increment
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -32,9 +33,11 @@ export const db = initializeFirestore(app, {
 const supplyRef = collection(db, "supply");
 const usersRef = collection(db, "users");
 const issuesRef = collection(db, "issues");
+const supplyLogsRef = collection(db, "supply_logs");
 
 /* --- SMART READ CACHE (IN-PLACE PATCHING + TTL) --- */
 const SUPPLY_CACHE_KEY = 'equipshare_supply_cache_v3';
+const SUPPLY_PUBLIC_CACHE_KEY = 'equipshare_supply_public_cache_v1';
 const SUPPLY_CACHE_TTL_MS = 5 * 60 * 1000;
 const PROFILE_CACHE_PREFIX = 'equipshare_profile_';
 const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -49,6 +52,7 @@ export function invalidateSupplyCache() {
     inflightPublicSupplyPromise = null;
     try {
         sessionStorage.removeItem(SUPPLY_CACHE_KEY);
+        sessionStorage.removeItem(SUPPLY_PUBLIC_CACHE_KEY);
         sessionStorage.removeItem('equipshare_supply_cache_v2');
         localStorage.removeItem('equipshare_supply_cache_v1');
     } catch { /* ignore storage errors */ }
@@ -137,6 +141,67 @@ export const getTotalQuantity = (stockMap) => {
     return Object.values(stockMap).reduce((sum, q) => sum + (parseInt(q, 10) || 0), 0);
 };
 
+/* --- AUDIT LOG & LOW STOCK ALERTS --- */
+
+function getCurrentMonthKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export async function logSupplyEvent({ action, itemId, locationCode, title, size = "OS", qty = 1, price = 0, note = "" }) {
+    try {
+        await addDoc(supplyLogsRef, {
+            action,
+            supplyItemId: itemId || "",
+            locationCode: locationCode || "",
+            title: title || "Untitled Item",
+            size,
+            qty: Math.max(1, parseInt(qty, 10) || 1),
+            price: parseFloat(price) || 0,
+            note,
+            monthKey: getCurrentMonthKey(),
+            timestamp: serverTimestamp()
+        });
+    } catch (err) {
+        console.warn("Supply audit log skipped:", err);
+    }
+}
+
+export async function sendLowStockAlertIfNeeded(itemData, previousStockMap, newStockMap) {
+    const threshold = parseInt(itemData?.lowStockThreshold, 10);
+    if (!threshold || threshold <= 0) return;
+
+    const prevTotal = getTotalQuantity(previousStockMap);
+    const newTotal = getTotalQuantity(newStockMap);
+
+    // Only email when stock actually CROSSES below the threshold
+    if (prevTotal < threshold || newTotal >= threshold) return;
+
+    const sizeBreakdown = Object.entries(newStockMap || {})
+        .map(([sz, qty]) => `${sz}: ${qty}`)
+        .join(', ');
+
+    const payload = new URLSearchParams({
+        'form-name': 'low-stock-alert',
+        item_title: itemData.title || 'Untitled Item',
+        location_code: itemData.locationCode || 'N/A',
+        current_stock: String(newTotal),
+        threshold: String(threshold),
+        size_breakdown: sizeBreakdown,
+        message: `${itemData.title} (${itemData.locationCode || 'N/A'}) dropped to ${newTotal} total in stock (alert threshold: below ${threshold}). Breakdown: ${sizeBreakdown}`
+    });
+
+    try {
+        await fetch('/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: payload.toString()
+        });
+    } catch (err) {
+        console.warn("Could not send low stock alert email:", err);
+    }
+}
+
 /* --- LIST 1: SUPPLY / INVENTORY MANAGEMENT (`supply` collection) --- */
 
 export async function createSupplyItem(itemData) {
@@ -147,17 +212,25 @@ export async function createSupplyItem(itemData) {
         ? "VANGUARD"
         : (totalQty > 0 ? "IN" : "OUT");
 
+    const lowStockThreshold = (itemData.lowStockThreshold === null || itemData.lowStockThreshold === '' || itemData.lowStockThreshold === undefined)
+        ? null
+        : Math.max(0, parseInt(itemData.lowStockThreshold, 10) || 0);
+
     const payload = {
         locationCode: (itemData.locationCode || "").toUpperCase().trim(),
         location: itemData.location || "Closet Slot",
         title: itemData.title || "Untitled Item",
         price: parseFloat(itemData.price) || 0,
+        lowStockThreshold,
         categories: parseArray(itemData.categories),
         sizes: Object.keys(stockMap),
         stock: stockMap,
         isOneSize: Object.keys(stockMap).length === 1 && Object.keys(stockMap)[0] === "OS",
         status: initialStatus,
         hideFromCatalog: !!itemData.hideFromCatalog,
+        soldInPairs: !!itemData.soldInPairs,
+        sku: (itemData.sku || "").trim(),
+        variantId: (itemData.variantId || "").trim(),
         vanguardUrl: itemData.vanguardUrl || "",
         image: itemData.image || "",
         createdAt: serverTimestamp()
@@ -235,8 +308,17 @@ export async function getSupplyItemByCode(code) {
 
 export async function getPublicSupplyItems(forceRefresh = false) {
     if (!forceRefresh) {
-        const cached = readCachedSupply();
-        if (cached) return cached.filter(i => !i.hideFromCatalog);
+        const cachedFull = readCachedSupply();
+        if (cachedFull) return cachedFull.filter(i => !i.hideFromCatalog);
+        try {
+            const raw = sessionStorage.getItem(SUPPLY_PUBLIC_CACHE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.items) && (Date.now() - parsed.timestamp) < SUPPLY_CACHE_TTL_MS) {
+                    return parsed.items;
+                }
+            }
+        } catch { /* ignore */ }
         if (inflightPublicSupplyPromise) return inflightPublicSupplyPromise;
     }
 
@@ -253,7 +335,12 @@ export async function getPublicSupplyItems(forceRefresh = false) {
                     totalQuantity: getTotalQuantity(stockMap)
                 };
             });
-            writeCachedSupply(items);
+            try {
+                sessionStorage.setItem(SUPPLY_PUBLIC_CACHE_KEY, JSON.stringify({
+                    timestamp: Date.now(),
+                    items
+                }));
+            } catch { /* ignore */ }
             return items;
         })
         .finally(() => {
@@ -261,6 +348,38 @@ export async function getPublicSupplyItems(forceRefresh = false) {
         });
 
     return inflightPublicSupplyPromise;
+}
+
+export async function recordItemView(itemId, itemTitle = "") {
+    if (!itemId) return;
+
+    // Session guard so the same user clicking/refreshing repeatedly doesn't inflate stats
+    const viewKey = `equipshare_viewed_${itemId}`;
+    if (sessionStorage.getItem(viewKey)) return;
+    sessionStorage.setItem(viewKey, "1");
+
+    try {
+        await setDoc(doc(db, "item_stats", itemId), {
+            itemId,
+            title: itemTitle || "Untitled Item",
+            views: increment(1),
+            lastViewedAt: serverTimestamp()
+        }, { merge: true });
+    } catch (err) {
+        console.warn("Could not record item view:", err);
+    }
+}
+
+export async function getPriceHistoryForItem(itemId) {
+    if (!itemId) return [];
+    const q = query(
+        collection(db, "price_history"),
+        where("itemId", "==", itemId)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 }
 
 export async function getSupplyItemById(itemId, forceRefresh = false) {
@@ -299,8 +418,19 @@ export async function updateSupplyItem(itemId, updatedData) {
     if (updatedData.image !== undefined) cleanPayload.image = updatedData.image;
     if (updatedData.status !== undefined) cleanPayload.status = updatedData.status;
     if (updatedData.hideFromCatalog !== undefined) cleanPayload.hideFromCatalog = !!updatedData.hideFromCatalog;
+    if (updatedData.hideFromCatalog !== undefined) cleanPayload.hideFromCatalog = !!updatedData.hideFromCatalog;
+    if (updatedData.soldInPairs !== undefined) cleanPayload.soldInPairs = !!updatedData.soldInPairs;
+    if (updatedData.sku !== undefined) cleanPayload.sku = String(updatedData.sku).trim();
+    if (updatedData.variantId !== undefined) cleanPayload.variantId = String(updatedData.variantId).trim();
+    if (updatedData.lowStockThreshold !== undefined) {
+        cleanPayload.lowStockThreshold = (updatedData.lowStockThreshold === null || updatedData.lowStockThreshold === '')
+            ? null
+            : Math.max(0, parseInt(updatedData.lowStockThreshold, 10) || 0);
+    }
 
+    let previousItem = null;
     if (updatedData.stock !== undefined) {
+        previousItem = await getSupplyItemById(itemId).catch(() => null);
         const stockMap = parseStock(updatedData.stock, 0);
         cleanPayload.stock = stockMap;
         cleanPayload.sizes = Object.keys(stockMap);
@@ -316,6 +446,10 @@ export async function updateSupplyItem(itemId, updatedData) {
 
     await updateDoc(itemRef, cleanPayload);
 
+    if (previousItem && cleanPayload.stock) {
+        sendLowStockAlertIfNeeded({ ...previousItem, ...cleanPayload }, previousItem.stock, cleanPayload.stock);
+    }
+
     patchSupplyCacheItem(itemId, (existing) => {
         const merged = { ...existing, ...cleanPayload };
         if (cleanPayload.stock) {
@@ -326,19 +460,41 @@ export async function updateSupplyItem(itemId, updatedData) {
 }
 
 export async function deleteSupplyItem(itemId) {
-    await deleteDoc(doc(db, "supply", itemId));
+    const itemRef = doc(db, "supply", itemId);
+    const snap = await getDoc(itemRef).catch(() => null);
+    if (snap?.exists()) {
+        const data = snap.data();
+        await logSupplyEvent({
+            action: "DELETED",
+            itemId,
+            locationCode: data.locationCode,
+            title: data.title,
+            qty: getTotalQuantity(data.stock),
+            price: data.price
+        });
+    }
+    await deleteDoc(itemRef);
     patchSupplyCacheItem(itemId, () => null);
 }
 
-export async function bulkUpsertSupplyItems(itemsArray) {
+export async function bulkUpsertSupplyItems(itemsArray, { deleteMissing = true } = {}) {
     if (!Array.isArray(itemsArray) || itemsArray.length === 0) {
-        return { updated: 0, created: 0 };
+        return { updated: 0, created: 0, deleted: 0 };
     }
+
+    // Collect every existing ID kept in the incoming spreadsheet / CSV
+    const incomingIds = new Set(
+        itemsArray
+            .map(raw => (raw.id ? String(raw.id).trim() : ""))
+            .filter(Boolean)
+    );
 
     const CHUNK_SIZE = 450;
     let updated = 0;
     let created = 0;
+    let deleted = 0;
 
+    // 1. Upsert (create / update) all rows present in the incoming array
     for (let i = 0; i < itemsArray.length; i += CHUNK_SIZE) {
         const chunk = itemsArray.slice(i, i + CHUNK_SIZE);
         const batch = writeBatch(db);
@@ -360,12 +516,18 @@ export async function bulkUpsertSupplyItems(itemsArray) {
                 location: (raw.location || "Main Supply Closet").trim(),
                 title: (raw.title || "Untitled Item").trim(),
                 price: parseFloat(raw.price) || 0,
+                lowStockThreshold: (raw.lowStockThreshold === null || raw.lowStockThreshold === '' || raw.lowStockThreshold === undefined)
+                    ? null
+                    : Math.max(0, parseInt(raw.lowStockThreshold, 10) || 0),
                 categories: categories.length > 0 ? categories : ["General"],
                 sizes,
                 stock: stockMap,
                 isOneSize: sizes.length === 1 && sizes[0] === "OS",
                 status,
                 hideFromCatalog: !!raw.hideFromCatalog,
+                soldInPairs: !!raw.soldInPairs,
+                sku: (raw.sku || "").trim(),
+                variantId: (raw.variantId || "").trim(),
                 vanguardUrl: (raw.vanguardUrl || "").trim(),
                 image: (raw.image || "").trim()
             };
@@ -377,6 +539,7 @@ export async function bulkUpsertSupplyItems(itemsArray) {
                 updated++;
             } else {
                 const newRef = doc(supplyRef);
+                incomingIds.add(newRef.id);
                 batch.set(newRef, { ...payload, createdAt: serverTimestamp() });
                 created++;
             }
@@ -385,8 +548,32 @@ export async function bulkUpsertSupplyItems(itemsArray) {
         await batch.commit();
     }
 
+    // 2. Delete any Firestore supply docs that were removed from the spreadsheet / CSV & log them
+    if (deleteMissing) {
+        const existingSnap = await getDocs(supplyRef);
+        const toDeleteDocs = existingSnap.docs.filter(d => !incomingIds.has(d.id));
+
+        for (let i = 0; i < toDeleteDocs.length; i += CHUNK_SIZE) {
+            const batch = writeBatch(db);
+            for (const docSnap of toDeleteDocs.slice(i, i + CHUNK_SIZE)) {
+                const data = docSnap.data();
+                logSupplyEvent({
+                    action: "BULK_REMOVED",
+                    itemId: docSnap.id,
+                    locationCode: data.locationCode,
+                    title: data.title,
+                    qty: getTotalQuantity(data.stock),
+                    price: data.price
+                });
+                batch.delete(docSnap.ref);
+                deleted++;
+            }
+            await batch.commit();
+        }
+    }
+
     invalidateSupplyCache();
-    return { updated, created };
+    return { updated, created, deleted };
 }
 
 /* --- LIST 2: ISSUED EQUIPMENT & PENDING REQUESTS LEDGER (`issues` collection) --- */
@@ -395,6 +582,7 @@ export async function issueSupplyItemToMember(itemId, memberData, selectedSize =
     const itemRef = doc(db, "supply", itemId);
     const newIssueRef = doc(issuesRef);
     const targetSize = normalizeSizeKey(selectedSize);
+    let alertContext = null;
     let latestStock = null;
     let latestStatus = null;
 
@@ -403,7 +591,8 @@ export async function issueSupplyItemToMember(itemId, memberData, selectedSize =
         if (!itemDoc.exists()) throw new Error("Supply item does not exist.");
 
         const itemData = itemDoc.data();
-        const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+        const previousStock = parseStock(itemData.stock || { "OS": 1 }, 0);
+        const stockMap = { ...previousStock };
 
         const currentQty = parseInt(stockMap[targetSize] || 0, 10);
         if (currentQty <= 0) {
@@ -422,6 +611,7 @@ export async function issueSupplyItemToMember(itemId, memberData, selectedSize =
 
         latestStock = stockMap;
         latestStatus = updatedStatus;
+        alertContext = { itemData, previousStock, stockMap };
 
         transaction.update(itemRef, {
             stock: stockMap,
@@ -446,6 +636,10 @@ export async function issueSupplyItemToMember(itemId, memberData, selectedSize =
         });
     });
 
+    if (alertContext) {
+        sendLowStockAlertIfNeeded(alertContext.itemData, alertContext.previousStock, alertContext.stockMap);
+    }
+
     if (latestStock) {
         patchSupplyCacheItem(itemId, (existing) => ({
             ...existing,
@@ -460,6 +654,7 @@ export async function requestSupplyItem(itemId, memberData, selectedSize = "OS")
     const itemRef = doc(db, "supply", itemId);
     const newRequestRef = doc(issuesRef);
     const targetSize = normalizeSizeKey(selectedSize);
+    let alertContext = null;
     let latestStock = null;
     let latestStatus = null;
 
@@ -468,7 +663,8 @@ export async function requestSupplyItem(itemId, memberData, selectedSize = "OS")
         if (!itemDoc.exists()) throw new Error("Item does not exist.");
 
         const itemData = itemDoc.data();
-        const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+        const previousStock = parseStock(itemData.stock || { "OS": 1 }, 0);
+        const stockMap = { ...previousStock };
 
         const currentQty = parseInt(stockMap[targetSize] || 0, 10);
         if (currentQty <= 0) {
@@ -484,6 +680,7 @@ export async function requestSupplyItem(itemId, memberData, selectedSize = "OS")
 
         latestStock = stockMap;
         latestStatus = updatedStatus;
+        alertContext = { itemData, previousStock, stockMap };
 
         transaction.update(itemRef, {
             stock: stockMap,
@@ -504,6 +701,10 @@ export async function requestSupplyItem(itemId, memberData, selectedSize = "OS")
             requestedAt: serverTimestamp()
         });
     });
+
+    if (alertContext) {
+        sendLowStockAlertIfNeeded(alertContext.itemData, alertContext.previousStock, alertContext.stockMap);
+    }
 
     if (latestStock) {
         patchSupplyCacheItem(itemId, (existing) => ({
@@ -590,6 +791,7 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
     }
 
     const cachePatches = [];
+    const alertContexts = [];
 
     beginWrite();
     try {
@@ -605,9 +807,11 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
             }
 
             cachePatches.length = 0;
+            alertContexts.length = 0;
 
             for (const { itemId, itemRef, itemData, reqInfo } of docEntries) {
-                const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+                const previousStock = parseStock(itemData.stock || { "OS": 1 }, 0);
+                const stockMap = { ...previousStock };
 
                 for (const [targetSize, neededQty] of Object.entries(reqInfo.sizes)) {
                     const currentQty = parseInt(stockMap[targetSize] || 0, 10);
@@ -647,8 +851,13 @@ export async function requestSupplyItemsBatch(cartItems, memberData) {
                 });
 
                 cachePatches.push({ itemId, stock: stockMap, status: updatedStatus });
+                alertContexts.push({ itemData, previousStock, stockMap });
             }
         });
+
+        for (const ctx of alertContexts) {
+            sendLowStockAlertIfNeeded(ctx.itemData, ctx.previousStock, ctx.stockMap);
+        }
 
         for (const patch of cachePatches) {
             patchSupplyCacheItem(patch.itemId, (existing) => ({
@@ -1198,6 +1407,7 @@ export async function issuePromotionItemsBatch(itemsList, recipientData, promoti
     }
 
     const cachePatches = [];
+    const alertContexts = [];
 
     beginWrite();
     try {
@@ -1215,9 +1425,11 @@ export async function issuePromotionItemsBatch(itemsList, recipientData, promoti
 
             // 2. Validate stock and queue writes
             cachePatches.length = 0;
+            alertContexts.length = 0;
 
             for (const { itemId, itemRef, itemData, reqInfo } of docEntries) {
-                const stockMap = parseStock(itemData.stock || { "OS": 1 }, 0);
+                const previousStock = parseStock(itemData.stock || { "OS": 1 }, 0);
+                const stockMap = { ...previousStock };
 
                 for (const [targetSize, neededQty] of Object.entries(reqInfo.sizes)) {
                     const currentQty = parseInt(stockMap[targetSize] || 0, 10);
@@ -1263,8 +1475,13 @@ export async function issuePromotionItemsBatch(itemsList, recipientData, promoti
                 });
 
                 cachePatches.push({ itemId, stock: stockMap, status: updatedStatus });
+                alertContexts.push({ itemData, previousStock, stockMap });
             }
         });
+
+        for (const ctx of alertContexts) {
+            sendLowStockAlertIfNeeded(ctx.itemData, ctx.previousStock, ctx.stockMap);
+        }
 
         // If recipient isn't in the directory yet, create a placeholder record so they appear on Members
         // and link seamlessly when they register with that email/phone
